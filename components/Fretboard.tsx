@@ -10,7 +10,14 @@ const FRET_GAP = 18;
 export interface FretboardProps {
   instrument: Instrument;
   shape: Shape;
-  /** Décrit l'accord pour les lecteurs d'écran. */
+  /**
+   * Ce que le dessin représente. Pour un accord, une corde sans doigt est une
+   * corde qu'on étouffe : on la barre d'une croix. Pour une note seule, c'est
+   * juste qu'elle ne se trouve pas sur cette corde — on ne dessine rien, sans
+   * quoi on lirait « n'y touche pas » là où il n'y a rien à dire.
+   */
+  variant?: "chord" | "note";
+  /** Décrit le dessin pour les lecteurs d'écran. */
   label: string;
 }
 
@@ -18,7 +25,12 @@ export interface FretboardProps {
  * Un diagramme de manche : les cordes à la verticale, les cases à
  * l'horizontale, vues comme quand on tient l'instrument devant soi.
  */
-export function Fretboard({ instrument, shape, label }: FretboardProps) {
+export function Fretboard({
+  instrument,
+  shape,
+  variant = "chord",
+  label,
+}: FretboardProps) {
   const count = instrument.strings.length;
   const width = PAD_X * 2 + (count - 1) * STRING_GAP;
   const height = PAD_TOP + FRET_COUNT * FRET_GAP + PAD_BOTTOM;
@@ -91,6 +103,7 @@ export function Fretboard({ instrument, shape, label }: FretboardProps) {
         // Au-dessus du sillet : un rond pour une corde à vide, une croix pour
         // une corde qu'on étouffe.
         if (fret === MUTED) {
+          if (variant === "note") return null;
           return (
             <g key={index} className="fretboard__muted">
               <line x1={x - 3.5} y1={7} x2={x + 3.5} y2={14} />

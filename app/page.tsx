@@ -112,6 +112,7 @@ export default function Home() {
               />
               <ScaleStrip
                 tonic={spelling.major}
+                instrument={instrument}
                 enharmonic={alternative}
                 onToggleEnharmonic={toggleEnharmonic}
               />

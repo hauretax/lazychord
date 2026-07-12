@@ -9,7 +9,7 @@
  */
 import { SHAPES, type RawShape } from "./chord-shapes.ts";
 import type { Instrument } from "./instruments.ts";
-import { pitchClass, type ChordType, type Note } from "./theory.ts";
+import { pitch, pitchClass, type ChordType, type Note } from "./theory.ts";
 
 /** Corde étouffée, qu'on ne fait pas sonner. */
 export const MUTED = -1;
@@ -41,6 +41,27 @@ export function shapesFor(
   const positions = SHAPES[instrument.shapes]?.[pitchClass(root)]?.[type.id];
   if (!positions) return [];
   return positions.map(describe);
+}
+
+/**
+ * Où poser le doigt pour faire sonner une note, dans les premières cases.
+ *
+ * La fenêtre du diagramme couvre six demi-tons (la corde à vide, puis cinq
+ * cases) : une hauteur donnée n'y tombe donc qu'une fois par corde au plus, ou
+ * pas du tout — et cette corde reste alors muette sur le dessin.
+ */
+export function noteOnFretboard(instrument: Instrument, note: Note): Shape {
+  const target = pitchClass(note);
+
+  const frets = instrument.strings.map((string) => {
+    const open = pitch(string);
+    for (let fret = 0; fret <= FRET_COUNT; fret++) {
+      if ((open + fret) % 12 === target) return fret;
+    }
+    return MUTED;
+  });
+
+  return { frets, baseFret: 1 };
 }
 
 function describe({ f: frets, b: barres }: RawShape): Shape {

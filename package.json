@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "npx serve out",
+    "serve": "node scripts/serve.mjs",
+    "phone": "node scripts/serve.mjs & adb reverse tcp:4321 tcp:4321",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "node --test lib/*.test.ts",

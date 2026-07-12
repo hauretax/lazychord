@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { DegreeLegend } from "@/components/DegreeLegend.tsx";
+import { FretPeek, type Picked } from "@/components/FretPeek.tsx";
+import type { Instrument } from "@/lib/instruments.ts";
 import {
   describeSignature,
   diatonicChords,
@@ -16,6 +18,8 @@ import {
 
 export interface ScaleStripProps {
   tonic: Note;
+  /** L'instrument choisi dans le tiroir : c'est lui qui dessine l'aperçu. */
+  instrument: Instrument;
   /** L'autre orthographe de la tonique, si le cran en a une. */
   enharmonic?: Note;
   onToggleEnharmonic: () => void;
@@ -23,10 +27,16 @@ export interface ScaleStripProps {
 
 export function ScaleStrip({
   tonic,
+  instrument,
   enharmonic,
   onToggleEnharmonic,
 }: ScaleStripProps) {
   const [size, setSize] = useState<ChordSize>(3);
+  const [picked, setPicked] = useState<Picked | null>(null);
+
+  // Changer de tonalité, ou passer aux septièmes, retire de la ligne l'accord
+  // qu'on regardait : l'aperçu se referme plutôt que de montrer un intrus.
+  useEffect(() => setPicked(null), [tonic, size]);
 
   const scale = majorScale(tonic);
   const chords = diatonicChords(tonic, size);
@@ -59,8 +69,16 @@ export function ScaleStrip({
       <h3 className="strip__label">Notes jouables</h3>
       <ol className="strip__row strip__row--notes">
         {scale.map((note, degree) => (
-          <li key={note} className="note" data-tonic={degree === 0 || undefined}>
-            {formatNote(note)}
+          <li key={note}>
+            <button
+              type="button"
+              className="note"
+              data-tonic={degree === 0 || undefined}
+              aria-pressed={picked?.kind === "note" && picked.note === note}
+              onClick={() => toggle({ kind: "note", note })}
+            >
+              {formatNote(note)}
+            </button>
           </li>
         ))}
       </ol>
@@ -93,17 +111,55 @@ export function ScaleStrip({
 
       <ol className="strip__row strip__row--chords">
         {chords.map((chord) => (
-          <li key={chord.roman} className="chord" data-type={chord.type.id}>
-            <span className="chord__symbol">{chord.symbol}</span>
-            <span className="chord__roman">{chord.roman}</span>
-            <span className="chord__notes">
-              {chord.notes.map(formatNote).join(" ")}
-            </span>
+          <li key={chord.roman}>
+            <button
+              type="button"
+              className="chord"
+              data-type={chord.type.id}
+              aria-pressed={
+                picked?.kind === "chord" && picked.name === chord.symbol
+              }
+              onClick={() =>
+                toggle({
+                  kind: "chord",
+                  root: chord.root,
+                  type: chord.type,
+                  name: chord.symbol,
+                  degree: chord.roman,
+                })
+              }
+            >
+              <span className="chord__symbol">{chord.symbol}</span>
+              <span className="chord__roman">{chord.roman}</span>
+              <span className="chord__notes">
+                {chord.notes.map(formatNote).join(" ")}
+              </span>
+            </button>
           </li>
         ))}
       </ol>
 
+      {picked && (
+        <FretPeek
+          instrument={instrument}
+          picked={picked}
+          onClose={() => setPicked(null)}
+        />
+      )}
+
       <DegreeLegend />
     </section>
   );
+
+  /** Retaper sur ce qu'on regarde déjà referme l'aperçu. */
+  function toggle(next: Picked) {
+    setPicked((current) => (same(current, next) ? null : next));
+  }
+}
+
+function same(a: Picked | null, b: Picked): boolean {
+  if (!a || a.kind !== b.kind) return false;
+  return a.kind === "note" && b.kind === "note"
+    ? a.note === b.note
+    : a.kind === "chord" && b.kind === "chord" && a.name === b.name;
 }

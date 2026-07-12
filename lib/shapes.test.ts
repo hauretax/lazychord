@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { instrumentById, INSTRUMENTS } from "./instruments.ts";
-import { MUTED, shapesFor } from "./shapes.ts";
+import { FRET_COUNT, MUTED, noteOnFretboard, shapesFor } from "./shapes.ts";
 import { CHORD_TYPES, diatonicChords, type ChordType } from "./theory.ts";
 
 const UKULELE = instrumentById("ukulele");
@@ -118,6 +118,41 @@ test("les accords d'une tonalité ont tous un doigté, triades comme septièmes"
           );
         }
       }
+    }
+  }
+});
+
+test("où tombe une note sur le manche", () => {
+  // Le ukulélé est accordé sol do mi la. Un La se trouve donc : 2e case de la
+  // corde de sol, nulle part sur le do (dans les cinq premières cases), 5e case
+  // du mi, et à vide sur le la.
+  assert.deepEqual(noteOnFretboard(UKULELE, "A").frets, [2, MUTED, 5, 0]);
+  assert.deepEqual(noteOnFretboard(UKULELE, "C").frets, [5, 0, MUTED, 3]);
+  // Une enharmonie donne les mêmes cases : c'est la même note sous les doigts.
+  assert.deepEqual(
+    noteOnFretboard(UKULELE, "E#").frets,
+    noteOnFretboard(UKULELE, "F").frets,
+  );
+});
+
+test("une note tombe au plus une fois par corde", () => {
+  // La fenêtre du diagramme couvre six demi-tons : une hauteur donnée ne peut
+  // pas s'y présenter deux fois sur la même corde.
+  for (const instrument of INSTRUMENTS) {
+    for (const note of ["C", "F#", "Bb", "E", "Ab"]) {
+      const { frets } = noteOnFretboard(instrument, note);
+      assert.equal(frets.length, instrument.strings.length);
+      for (const fret of frets) {
+        assert.ok(
+          fret === MUTED || (fret >= 0 && fret <= FRET_COUNT),
+          `${instrument.id}, ${note} : case ${fret} hors de la fenêtre`,
+        );
+      }
+      // Et elle sonne forcément quelque part sur un manche complet.
+      assert.ok(
+        frets.some((fret) => fret !== MUTED),
+        `${instrument.id} : ${note} introuvable`,
+      );
     }
   }
 });

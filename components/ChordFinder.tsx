@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+
 import { DegreeLegend } from "@/components/DegreeLegend.tsx";
+import { FretPeek, type Picked } from "@/components/FretPeek.tsx";
 import { Fretboard } from "@/components/Fretboard.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { progressionsUsing } from "@/lib/progressions.ts";
@@ -127,7 +130,12 @@ export function ChordFinder({
           </h3>
           <div className="matches">
             {matches.map((match) => (
-              <KeyCard key={match.tonic} match={match} onOpenKey={onOpenKey} />
+              <KeyCard
+                key={match.tonic}
+                match={match}
+                instrument={instrument}
+                onOpenKey={onOpenKey}
+              />
             ))}
           </div>
         </section>
@@ -145,13 +153,16 @@ export function ChordFinder({
 
 function KeyCard({
   match,
+  instrument,
   onOpenKey,
 }: {
   match: KeyMatch;
+  instrument: Instrument;
   onOpenKey: (index: number, tonic: Note) => void;
 }) {
   const meaning = DEGREES[match.degree];
   const progressions = progressionsUsing(match.degree);
+  const [picked, setPicked] = useState<Picked | null>(null);
 
   return (
     <article className="match">
@@ -177,17 +188,41 @@ function KeyCard({
       <h5 className="match__label">Les sept accords</h5>
       <ol className="strip__row strip__row--chords">
         {match.chords.map((chord) => (
-          <li
-            key={chord.roman}
-            className="chord"
-            data-type={chord.type.id}
-            data-current={chord.roman === match.chord.roman || undefined}
-          >
-            <span className="chord__symbol">{chord.symbol}</span>
-            <span className="chord__roman">{chord.roman}</span>
+          <li key={chord.roman}>
+            <button
+              type="button"
+              className="chord"
+              data-type={chord.type.id}
+              data-current={chord.roman === match.chord.roman || undefined}
+              aria-pressed={picked?.kind === "chord" && picked.name === chord.symbol}
+              onClick={() =>
+                setPicked((current) =>
+                  current?.kind === "chord" && current.name === chord.symbol
+                    ? null
+                    : {
+                        kind: "chord",
+                        root: chord.root,
+                        type: chord.type,
+                        name: chord.symbol,
+                        degree: chord.roman,
+                      },
+                )
+              }
+            >
+              <span className="chord__symbol">{chord.symbol}</span>
+              <span className="chord__roman">{chord.roman}</span>
+            </button>
           </li>
         ))}
       </ol>
+
+      {picked && (
+        <FretPeek
+          instrument={instrument}
+          picked={picked}
+          onClose={() => setPicked(null)}
+        />
+      )}
 
       {progressions.length > 0 && (
         <>

@@ -35,6 +35,39 @@ body {
    (rebond de défilement, barre d'adresse qui se rétracte) vire au blanc. */
 html {
   background-color: var(--bg);
+  /* Android peint un voile bleu sous le doigt à chaque tap. Passe encore sur une
+     page web ; dans une app, ça fait bricolage. On le coupe partout, et les
+     éléments interactifs montrent leur propre état au survol et au focus. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * Sur mobile, un tap sur un secteur du cercle sélectionnait le texte du
+ * libellé : un rectangle bleu apparaissait par-dessus la roue. Les libellés,
+ * les boutons et les pastilles d'accords sont des *commandes*, pas de la prose :
+ * on ne les sélectionne pas. Chrome ajoutait en plus son voile gris au toucher.
+ *
+ * La prose (la légende, les explications) reste sélectionnable : elle, on peut
+ * vouloir la copier.
+ */
+button,
+.wheel,
+.note,
+.chord,
+.progression__chord,
+.legend__summary,
+.card__name,
+.fretboard {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Coupe le zoom au double-tap sur les commandes : deux clics rapides sur un
+   secteur doivent changer deux fois de tonalité, pas zoomer sur la roue. */
+button,
+.sector,
+.card__position {
+  touch-action: manipulation;
 }
 
 body {
@@ -681,14 +714,27 @@ body {
   flex: 1 0 auto;
 }
 
+/* Notes et accords sont des boutons : les toucher ouvre l'aperçu sur le manche. */
 .note {
+  width: 100%;
   background: var(--sector);
   border: 1px solid var(--line);
   border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
   font-size: 1.05rem;
   font-weight: 600;
   padding: 0.55rem 0.2rem;
   text-align: center;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.note:hover,
+.chord:hover {
+  border-color: var(--accent);
 }
 
 .note[data-tonic] {
@@ -698,15 +744,29 @@ body {
 }
 
 .chord {
+  width: 100%;
   background: var(--sector);
   border: 1px solid var(--line);
   border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.15rem;
+  font: inherit;
   padding: 0.5rem 0.35rem;
   text-align: center;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+/* Ce qu'on regarde en ce moment dans l'encadré. */
+.note[aria-pressed="true"],
+.chord[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .chord[data-type="dim"],
@@ -919,6 +979,87 @@ body {
   stroke: var(--muted);
   stroke-width: 1.3;
   stroke-linecap: round;
+}
+
+/* ------------------------- L'aperçu sur le manche, quand on touche un accord */
+
+.peek {
+  margin-top: 0.9rem;
+  background: var(--sector);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 0.8rem 0.9rem 0.7rem;
+}
+
+.peek__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.peek__name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.peek__degree {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.peek__instrument {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.peek__close {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0.2rem 0.25rem;
+}
+
+.peek__close:hover {
+  color: var(--text);
+}
+
+.peek__boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.7rem 0 0.2rem;
+}
+
+.peek__board {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.peek__board .fretboard {
+  max-width: 96px;
+}
+
+.peek__position {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.peek__detail,
+.peek__empty {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
 }
 
 /* ------------------------------------------- La légende des degrés */
