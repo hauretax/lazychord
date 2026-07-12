@@ -1,0 +1,120 @@
+# Harmonia
+
+Une boîte à outils pour composer, utilisable hors-ligne et installable sur
+téléphone. Trois vues, qu'on échange en haut à droite :
+
+- **Cercle** — le cercle des quintes. Choisis une tonalité : la roue s'aligne
+  dessus, et les sept accords de la tonalité viennent toujours se ranger aux
+  mêmes endroits (les trois majeurs en haut, les mineurs relatifs en dessous, le
+  diminué au centre). La gamme s'affiche en une ligne, en triades ou en
+  septièmes, avec une légende dépliable des degrés.
+- **Instrument** — les diagrammes de manche. D'abord les sept accords de la
+  tonalité choisie sur le cercle, puis tous les accords, par type. Le menu de
+  gauche change d'instrument.
+- **Accord** — la question à l'envers : « j'ai un Ré maj7, quoi jouer avec ? »
+  Elle répond qu'il est le `I` de ré majeur et le `IV` de la majeur, montre les
+  six autres accords de chacune, et les progressions où il a un rôle.
+
+## Démarrer
+
+```sh
+npm install
+npm run dev        # http://localhost:3000
+```
+
+## Les commandes
+
+| Commande | Effet |
+|---|---|
+| `npm run dev` | serveur de développement |
+| `npm run build` | site statique dans `out/` |
+| `npm start` | sert le `out/` déjà construit |
+| `npm test` | les tests de la théorie et des doigtés |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run icons` | regénère les icônes de la PWA |
+| `npm run shapes` | regénère les doigtés depuis chords-db |
+
+## Comment c'est fait
+
+100 % front : `next build` produit un dossier `out/` en HTML/CSS/JS, sans
+serveur. Il se déploie tel quel sur GitHub Pages, Netlify ou Vercel.
+
+### La théorie — `lib/theory.ts`
+
+Sans React ni dépendance. Tout se dérive de l'**index de quinte** d'une note (le
+nombre de quintes qui la séparent de Do : Fa = −1, Do = 0, Sol = 1, chaque dièse
+valant +7). Cet index donne à lui seul l'armure, l'ordre du cercle et le mineur
+relatif. Aucune gamme n'est écrite en dur, ce qui fait tomber juste les
+orthographes pénibles : le **Mi♯** de Fa♯ majeur, le **Do♭** de Sol♭ majeur.
+
+`keysContaining` fait le trajet inverse : « cet accord, où vit-il ? ». Il passe
+les douze tonalités en revue et retient celles qui produisent *exactement* cet
+accord, sur *exactement* cette fondamentale. Exiger la fondamentale est ce qui
+empêche un Ré6 (ré fa♯ la si) de se faire passer pour le `vi` de ré majeur : il
+en a les notes, mais c'est un Sim7.
+
+La règle qui rend tout ça utile : le **type** d'un accord trahit son degré. Un
+maj7 ne peut être que `I` ou `IV`, un m7 que `ii`, `iii` ou `vi`, un 7 que `V`,
+un m7♭5 que `vii`. Les autres types (sus, augmenté, sixte, diminué 7) ne sortent
+d'aucune gamme majeure — la recherche revient vide, et c'est la bonne réponse.
+
+### Le cercle — `components/CircleOfFifths.tsx`
+
+Trois anneaux (majeurs, mineurs relatifs, diminués). La roue pivote par le
+chemin le plus court, les libellés se dévissent d'autant pour rester lisibles.
+
+Un cran qui entre dans la tonalité en épouse l'orthographe : en Fa♯ majeur, la
+dominante s'écrit **Do♯** et non Ré♭. Sans ça, la roue contredirait la gamme
+affichée juste en dessous.
+
+### Les doigtés — `lib/chord-shapes.ts`
+
+On a d'abord essayé de les *déduire* de l'accordage : énumérer les cases qui
+donnent une note de l'accord, garder les combinaisons jouables, les classer. Ça
+marchait, et un instrument nouveau n'aurait coûté qu'une ligne d'accordage —
+mais ça sortait des positions justes que personne ne joue (un Do mineur en 0036
+plutôt qu'en 0333). Un outil de référence doit montrer les formes que les
+musiciens ont réellement sous les doigts.
+
+Les doigtés viennent donc de [chords-db](https://github.com/tombatossals/chords-db)
+(licence MIT), élagués aux dix types d'accords qu'on affiche et à trois
+positions chacun. Ils sont indexés par **hauteur** et non par nom : le Mi♯ de la
+sensible de Fa♯ majeur retombe ainsi sur les formes de Fa — c'est la même note
+sous les doigts.
+
+Le fichier est généré par `npm run shapes` (voir `scripts/gen-shapes.mjs`), qui
+échoue bruyamment si une fondamentale se retrouve sans accords.
+
+### Hors-ligne — `public/sw.js`
+
+Un service worker écrit à la main, sans dépendance. Les fichiers de
+`/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
+les navigations passent par le réseau d'abord et retombent sur le cache.
+
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v2` → `harmonia-v3`)
+pour purger l'ancien cache des visiteurs.
+
+## Les tests
+
+`npm test` — Node lit le TypeScript nativement, rien à compiler.
+
+La théorie : les douze gammes majeures n'utilisent chacune les sept lettres
+qu'une fois, suivent le motif ton-ton-demi-ton, et donnent partout la même suite
+de degrés `I ii iii IV V vi vii°`.
+
+Les doigtés : les formes d'usage tombent juste (Do au ukulélé = 0003, Fa = 2010,
+Do à la guitare = x32010), les douze fondamentales sont couvertes pour chaque
+type — ce filet a déjà rattrapé un jeu de données où la guitare nommait ses
+altérations `Fsharp` là où le ukulélé écrivait `Gb`, laissant deux fondamentales
+sur douze sans le moindre accord.
+
+Les accords : chaque note porte une lettre différente, et chaque type a autant
+de lettres que de notes — ce dernier test a rattrapé un accord de sixte défini à
+trois sons, sans sa quinte, dont la quatrième note sortait en « la double
+dièse ». `diatonicChords` (qui orthographie par l'armure) et `chordNotes` (qui
+orthographie par les lettres) doivent toujours aboutir au même endroit.
+
+## La suite
+
+Le son (écouter les accords), la bascule majeur ↔ mineur, les modes.
+`theory.ts` est prévu pour les accueillir.

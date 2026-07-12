@@ -1,0 +1,222 @@
+"use client";
+
+import { DegreeLegend } from "@/components/DegreeLegend.tsx";
+import { Fretboard } from "@/components/Fretboard.tsx";
+import type { Instrument } from "@/lib/instruments.ts";
+import { progressionsUsing } from "@/lib/progressions.ts";
+import { shapesFor } from "@/lib/shapes.ts";
+import {
+  CHORD_TYPES,
+  DEGREES,
+  ROLES,
+  chordNotes,
+  chordTypeById,
+  formatNote,
+  frenchName,
+  keysContaining,
+  type KeyMatch,
+  type Note,
+} from "@/lib/theory.ts";
+
+const ROOTS: Note[] = [
+  "C", "Db", "D", "Eb", "E", "F",
+  "F#", "G", "Ab", "A", "Bb", "B",
+];
+
+/**
+ * Pourquoi certains accords n'ont aucun degré : ils ne sortent d'aucune gamme
+ * majeure. Ce n'est pas un trou dans les données — c'est ce qu'ils sont.
+ */
+const OUTSIDE: Record<string, string> = {
+  sus2:
+    "Un sus n’empile pas des tierces : sa tierce est remplacée par la seconde. Il n’est donc ni majeur ni mineur, et n’occupe aucun degré. On s’en sert comme d’une couleur, à la place de l’accord de même fondamentale — un Dsus2 se pose là où un Ré irait.",
+  sus4:
+    "Un sus n’empile pas des tierces : sa tierce est remplacée par la quarte. Il n’est donc ni majeur ni mineur, et n’occupe aucun degré. Il sert surtout à retarder l’arrivée d’un accord : le sus4 se résout sur l’accord de même fondamentale.",
+  aug:
+    "La quinte augmentée n’existe dans aucune gamme majeure. L’accord augmenté est une tension pure, qu’on glisse en passage — souvent pour pousser vers l’accord suivant.",
+  sixth:
+    "Un accord de sixte a les mêmes notes qu’un m7 bâti sur sa sixte (Ré6 = les notes de Sim7). Il ne porte donc pas de degré propre : c’est une couleur qu’on pose sur le I ou le IV.",
+  dim7:
+    "Le diminué 7 empile quatre tierces mineures : il est parfaitement symétrique, donc il n’appartient à aucune tonalité. C’est un accord de passage, ou un remplaçant du V.",
+};
+
+export interface ChordFinderProps {
+  instrument: Instrument;
+  /**
+   * L'accord cherché vit dans la page, pas ici : sans quoi un aller-retour par
+   * le cercle le ferait oublier, alors que c'est justement le trajet qu'on fait.
+   */
+  root: Note;
+  typeId: string;
+  onPick: (root: Note, typeId: string) => void;
+  /** Aller voir la tonalité trouvée sur le cercle, dans son orthographe. */
+  onOpenKey: (index: number, tonic: Note) => void;
+}
+
+export function ChordFinder({
+  instrument,
+  root,
+  typeId,
+  onPick,
+  onOpenKey,
+}: ChordFinderProps) {
+  const type = chordTypeById(typeId);
+  const matches = keysContaining(root, type);
+  const shapes = shapesFor(instrument, root, type);
+  const name = formatNote(root) + type.suffix;
+
+  return (
+    <div className="finder">
+      <section>
+        <h2 className="finder__title">Quel est cet accord ?</h2>
+        <p className="finder__hint">
+          Choisis-le, et je te dis dans quelles tonalités il vit — donc quoi
+          jouer avec.
+        </p>
+
+        <div className="chips" role="group" aria-label="Fondamentale">
+          {ROOTS.map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              className="chip"
+              aria-pressed={candidate === root}
+              onClick={() => onPick(candidate, typeId)}
+            >
+              {formatNote(candidate)}
+            </button>
+          ))}
+        </div>
+        <div className="chips" role="group" aria-label="Type d’accord">
+          {CHORD_TYPES.map((candidate) => (
+            <button
+              key={candidate.id}
+              type="button"
+              className="chip"
+              aria-pressed={candidate.id === typeId}
+              onClick={() => onPick(root, candidate.id)}
+            >
+              {candidate.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="found">
+        <div className="found__head">
+          <div>
+            <h3 className="found__name">{name}</h3>
+            <p className="found__notes">
+              {chordNotes(root, type).map(formatNote).join("  ")}
+            </p>
+          </div>
+          {shapes.length > 0 && (
+            <Fretboard
+              instrument={instrument}
+              shape={shapes[0]}
+              label={`${frenchName(root)} ${type.label.toLowerCase()}`}
+            />
+          )}
+        </div>
+      </section>
+
+      {matches.length > 0 ? (
+        <section>
+          <h3 className="finder__heading">
+            {name} vit dans {matches.length === 1 ? "une tonalité" : `${matches.length} tonalités`}
+          </h3>
+          <div className="matches">
+            {matches.map((match) => (
+              <KeyCard key={match.tonic} match={match} onOpenKey={onOpenKey} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="orphan">
+          <h3 className="finder__heading">{name} n’a pas de degré</h3>
+          <p className="orphan__why">{OUTSIDE[type.id]}</p>
+        </section>
+      )}
+
+      <DegreeLegend />
+    </div>
+  );
+}
+
+function KeyCard({
+  match,
+  onOpenKey,
+}: {
+  match: KeyMatch;
+  onOpenKey: (index: number, tonic: Note) => void;
+}) {
+  const meaning = DEGREES[match.degree];
+  const progressions = progressionsUsing(match.degree);
+
+  return (
+    <article className="match">
+      <header className="match__head">
+        <h4 className="match__key">{formatNote(match.tonic)} majeur</h4>
+        <span className="match__roman" data-role={meaning.role}>
+          {match.chord.roman}
+        </span>
+        <button
+          type="button"
+          className="match__open"
+          onClick={() => onOpenKey(match.index, match.tonic)}
+        >
+          Voir sur le cercle
+        </button>
+      </header>
+
+      <p className="match__role">
+        <strong>{ROLES[meaning.role].label}</strong> — {meaning.what} Mêmes
+        accords qu’en {formatNote(match.relativeMinor)} mineur, son relatif.
+      </p>
+
+      <h5 className="match__label">Les sept accords</h5>
+      <ol className="strip__row strip__row--chords">
+        {match.chords.map((chord) => (
+          <li
+            key={chord.roman}
+            className="chord"
+            data-type={chord.type.id}
+            data-current={chord.roman === match.chord.roman || undefined}
+          >
+            <span className="chord__symbol">{chord.symbol}</span>
+            <span className="chord__roman">{chord.roman}</span>
+          </li>
+        ))}
+      </ol>
+
+      {progressions.length > 0 && (
+        <>
+          <h5 className="match__label">À jouer avec</h5>
+          <ul className="progressions">
+            {progressions.map((progression) => (
+              <li key={progression.name} className="progression">
+                <p className="progression__chords">
+                  {progression.degrees.map((degree, step) => (
+                    <span key={step}>
+                      {step > 0 && <span className="progression__arrow">→</span>}
+                      <span
+                        className="progression__chord"
+                        data-current={degree === match.degree || undefined}
+                      >
+                        {match.chords[degree].symbol}
+                      </span>
+                    </span>
+                  ))}
+                </p>
+                <p className="progression__what">
+                  <strong>{progression.name}</strong> — {progression.what}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </article>
+  );
+}
+

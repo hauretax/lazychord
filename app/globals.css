@@ -1,0 +1,1282 @@
+:root {
+  --bg: #0f1115;
+  --surface: #171a21;
+  --sector: #1e222b;
+  --line: #2b3140;
+  --text: #e9ebf2;
+  --muted: #8b93a5;
+
+  --accent: #4dd4ac;
+  --accent-ink: #06231b;
+
+  /* Les degrés se lisent à l'intensité : plus l'accord est central dans la
+     tonalité, plus sa couleur est franche. */
+  --degree-tonic: var(--accent);
+  --degree-strong: color-mix(in srgb, var(--accent) 52%, var(--sector));
+  --degree-soft: color-mix(in srgb, var(--accent) 24%, var(--sector));
+  /* Le vii° repose sur l'anneau le plus sombre : il lui faut plus de teinte
+     pour ressortir autant que les autres degrés. */
+  --degree-faint: color-mix(in srgb, var(--accent) 30%, var(--sector));
+
+  --spin: 550ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+/* Le dégradé du body est ancré au viewport : sans ça, tout ce qui dépasse
+   (rebond de défilement, barre d'adresse qui se rétracte) vire au blanc. */
+html {
+  background-color: var(--bg);
+}
+
+body {
+  background: radial-gradient(
+      120% 90% at 50% 0%,
+      #1a1e27 0%,
+      var(--bg) 60%
+    )
+    no-repeat;
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.page {
+  /* Chaque vue réclame une largeur différente : une roue et sa gamme tiennent
+     dans une colonne, une grille de diagrammes veut tout l'écran. */
+  --page-width: 640px;
+
+  flex: 1;
+  margin: 0 auto;
+  width: 100%;
+  max-width: var(--page-width);
+  padding: 1.25rem 1rem calc(3rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.page[data-view="instrument"] {
+  --page-width: 1240px;
+}
+
+/*
+ * La vue cercle se met d'elle-même en deux colonnes — la roue, puis la gamme —
+ * dès que la place existe, et retombe sur une seule sinon. C'est `auto-fit` qui
+ * décide, pas un point de rupture : le tiroir ouvert rétrécit la page sans que
+ * la mise en page ne déborde.
+ */
+.page[data-view="circle"] {
+  --page-width: 700px;
+
+  display: grid;
+  /*
+   * `minmax(0, 1fr)` et non `1fr` : ce dernier vaut `minmax(auto, 1fr)`, dont le
+   * minimum est le *contenu minimal* de la colonne. La rangée des sept accords
+   * est plus large qu'un petit téléphone, elle gonflait donc la colonne — et la
+   * roue, qui vaut 100 % de celle-ci, débordait de l'écran avec.
+   */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  /* Centré verticalement quand il reste de la place — la roue se pose au milieu
+     de l'écran plutôt que de laisser un grand vide sous elle. `safe` renvoie le
+     contenu en haut dès qu'il déborde, sinon on en perdrait le début. */
+  align-content: safe center;
+  justify-items: center;
+  gap: 1.5rem 2.5rem;
+}
+
+.page[data-view="circle"] > * {
+  width: 100%;
+}
+
+/*
+ * Roue et gamme côte à côte — mais seulement quand la fenêtre est plus large
+ * que haute. Sur un écran étroit et haut, les empiler et laisser la roue
+ * grandir vaut mieux que deux colonnes qui la rétrécissent de moitié.
+ *
+ * `auto-fit` garde le dernier mot : si le tiroir ouvert rogne la place, la
+ * seconde colonne disparaît d'elle-même, sans point de rupture à maintenir.
+ */
+@media (min-aspect-ratio: 1/1) {
+  .page[data-view="circle"] {
+    /*
+     * 1240px n'est pas décoratif : au-delà, `auto-fit` logerait une *troisième*
+     * colonne (3 × 380 + 2 × 40 = 1220), vide, en rétrécissant la roue pour rien.
+     */
+    --page-width: 1240px;
+
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    /* La roue est carrée et haute, la gamme est courte : alignées en haut, elles
+       laissent un grand trou sous la gamme. On la met en face de la roue. */
+    align-items: center;
+  }
+
+}
+
+/* L'aide coiffe les deux colonnes plutôt que d'en occuper une. */
+.page[data-view="circle"] .page__hint {
+  grid-column: 1 / -1;
+}
+
+.page[data-view="chord"] {
+  --page-width: 1160px;
+}
+
+.page__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* Lu par les lecteurs d'écran, invisible à l'œil. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------- La barre du haut */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  padding-top: calc(0.75rem + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.bar__menu {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.85rem 0.4rem 0.7rem;
+  transition: border-color 150ms ease;
+}
+
+.bar__menu:hover {
+  border-color: var(--accent);
+}
+
+/* Trois traits, dessinés en dégradés pour n'avoir qu'un seul élément. */
+.bar__burger {
+  width: 15px;
+  height: 11px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) top / 100% 1.5px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) center / 100% 1.5px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom / 100% 1.5px no-repeat;
+}
+
+.switch {
+  display: flex;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.switch__option {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 0.35rem 0.85rem;
+  transition:
+    background 180ms ease,
+    color 180ms ease;
+}
+
+.switch__option[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* Sous 380px, le nom de l'instrument et les trois onglets ne tiennent plus
+   ensemble. On garde les onglets — c'est la navigation — et on laisse tomber le
+   nom : le bouton reste annoncé « Choisir un instrument », et le tiroir le
+   redit. */
+@media (max-width: 380px) {
+  .bar {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .bar__instrument {
+    display: none;
+  }
+
+  .bar__menu {
+    padding: 0.4rem 0.6rem;
+  }
+
+  .switch__option {
+    font-size: 0.78rem;
+    padding: 0.35rem 0.55rem;
+  }
+}
+
+/* ------------------------------------------------------ Le tiroir de gauche */
+
+.drawer__veil {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+.drawer__veil[data-open] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  width: min(280px, 82vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  padding-top: calc(1rem + env(safe-area-inset-top));
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  /* Fermé, le tiroir attend hors de l'écran plutôt que d'être démonté : il
+     revient d'un glissement plutôt que d'apparaître d'un coup. */
+  transform: translateX(-100%);
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.drawer[data-open] {
+  transform: translateX(0);
+}
+
+.drawer:focus {
+  outline: none;
+}
+
+.drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer__title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.drawer__close {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.25rem;
+}
+
+.drawer__close:hover {
+  color: var(--text);
+}
+
+.drawer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.drawer__item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.6rem 0.7rem;
+  text-align: left;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.drawer__item:hover {
+  background: var(--sector);
+}
+
+.drawer__item[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--sector));
+  border-color: var(--accent);
+}
+
+.drawer__name {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.drawer__detail {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.drawer__note {
+  margin: auto 0 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.drawer__note a {
+  color: var(--accent);
+}
+
+/* Dès qu'il y a la place, le tiroir se pose à côté de la page au lieu de la
+   recouvrir : plus besoin de le refermer pour voir les accords. */
+@media (min-width: 900px) {
+  .drawer__veil {
+    display: none;
+  }
+
+  .shell {
+    transition: padding-left 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Le tiroir précède la page dans le document : un simple sélecteur de frère
+     suffit à décaler celle-ci quand il s'ouvre. */
+  .drawer[data-open] ~ .shell {
+    padding-left: min(280px, 82vw);
+  }
+}
+
+/* ---------------------------------------------------------------- La roue */
+
+.wheel {
+  /*
+   * Tout ce qui occupe la hauteur au-dessus de la roue : la barre du haut, le
+   * padding de la page, la ligne d'aide, l'espace qui les sépare, et un peu
+   * d'air en dessous. La roue doit tenir dans ce qui reste.
+   *
+   * C'est la règle qui compte : on ne doit jamais avoir à défiler pour voir un
+   * bout du cercle. La borner à une fraction de la hauteur (74dvh) ne suffisait
+   * pas — ça ignorait la barre et l'aide, et le bas du cercle passait sous la
+   * ligne de flottaison sur une fenêtre basse.
+   */
+  --wheel-chrome: 170px;
+
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Une roue est ronde : la brider sur la seule largeur la ferait déborder en
+     hauteur. Les deux dimensions la contraignent donc. */
+  max-width: min(100%, 640px, calc(100dvh - var(--wheel-chrome)));
+  margin: 0 auto;
+  overflow: visible;
+  touch-action: manipulation;
+}
+
+/* Fenêtre très basse (un téléphone en paysage) : chaque pixel compte, et l'aide
+   se sacrifie pour que le cercle reste entier. */
+@media (max-height: 520px) {
+  .page__hint {
+    display: none;
+  }
+
+  .wheel {
+    --wheel-chrome: 110px;
+  }
+}
+
+.wheel__pointer {
+  fill: var(--accent);
+}
+
+.wheel__ring {
+  /* La roue pivote autour du centre du viewBox. `center` le suit tout seul :
+     une valeur en dur (220px) était restée derrière quand le cercle est passé
+     à 460 unités, et la roue dérivait d'une dizaine de pixels par rapport au
+     moyeu, qui, lui, ne tourne pas. */
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform var(--spin);
+}
+
+.wheel__hub {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+
+.wheel__tonic,
+.wheel__mode,
+.wheel__signature {
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.wheel__tonic {
+  fill: var(--text);
+  font-size: 42px;
+  font-weight: 600;
+}
+
+.wheel__mode {
+  fill: var(--muted);
+  font-size: 15px;
+}
+
+.wheel__signature {
+  fill: var(--accent);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+/* ------------------------------------------------------------- Un secteur */
+
+.sector {
+  cursor: pointer;
+}
+
+.sector:focus {
+  outline: none;
+}
+
+.sector:focus-visible .sector__major,
+.sector:focus-visible .sector__minor {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.sector__major,
+.sector__minor,
+.sector__dim {
+  fill: var(--sector);
+  stroke: var(--bg);
+  stroke-width: 2;
+  transition:
+    fill 300ms ease,
+    stroke 300ms ease;
+}
+
+/* Les anneaux s'assombrissent vers le centre, pour qu'on les distingue. */
+.sector__minor {
+  fill: color-mix(in srgb, var(--sector) 72%, black);
+}
+
+.sector__dim {
+  fill: color-mix(in srgb, var(--sector) 48%, black);
+}
+
+.sector:hover .sector__major,
+.sector:hover .sector__minor,
+.sector:hover .sector__dim {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--sector));
+}
+
+/* Les accords de la tonalité, du plus central au plus périphérique. */
+.sector__major[data-degree="I"] {
+  fill: var(--degree-tonic);
+}
+
+.sector__major[data-degree="IV"],
+.sector__major[data-degree="V"] {
+  fill: var(--degree-strong);
+}
+
+.sector__minor[data-degree] {
+  fill: var(--degree-soft);
+}
+
+.sector__dim[data-degree] {
+  fill: var(--degree-faint);
+}
+
+.sector__label {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition: transform var(--spin);
+  pointer-events: none;
+}
+
+.sector__name,
+.sector__degree,
+.sector__alternate {
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.sector__name {
+  fill: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.sector__name--small {
+  font-size: 15px;
+  font-weight: 500;
+  fill: color-mix(in srgb, var(--text) 80%, var(--bg));
+}
+
+.sector__name--tiny {
+  font-size: 12px;
+  font-weight: 500;
+  fill: color-mix(in srgb, var(--text) 62%, var(--bg));
+}
+
+.sector__degree {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.sector__alternate {
+  fill: color-mix(in srgb, var(--muted) 70%, var(--bg));
+  font-size: 12px;
+}
+
+/* Le secteur de la tonique est plein : son texte passe en négatif. */
+.sector__label[data-inverted] .sector__name,
+.sector__label[data-inverted] .sector__degree,
+.sector__label[data-inverted] .sector__alternate {
+  fill: var(--accent-ink);
+}
+
+/* --------------------------------------------------- La ligne de la gamme */
+
+.strip {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.1rem 1.2rem 1.3rem;
+}
+
+.strip__header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.strip__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.strip__signature {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.strip__letters {
+  margin-left: 0.5rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.strip__swap {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.7rem;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.strip__swap:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.strip__label {
+  margin: 1rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.strip__row {
+  display: flex;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.25rem;
+  /* Sept accords ne tiennent pas toujours sur la largeur d'un téléphone :
+     la ligne défile plutôt que de forcer la page à déborder. */
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.strip__row > * {
+  flex: 1 0 auto;
+}
+
+.note {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  padding: 0.55rem 0.2rem;
+  text-align: center;
+}
+
+.note[data-tonic] {
+  background: var(--degree-tonic);
+  border-color: var(--degree-tonic);
+  color: var(--accent-ink);
+}
+
+.chord {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0.35rem;
+  text-align: center;
+}
+
+.chord[data-type="dim"],
+.chord[data-type="halfDim"] {
+  border-style: dashed;
+}
+
+/* L'accord qu'on cherchait, au milieu des six autres de sa tonalité. */
+.chord[data-current] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--sector));
+  border-color: var(--accent);
+}
+
+.strip__labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.switch--small {
+  padding: 2px;
+}
+
+.switch--small .switch__option {
+  font-size: 0.72rem;
+  padding: 0.2rem 0.6rem;
+}
+
+.chord__symbol {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.chord__roman {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.chord__notes {
+  color: var(--muted);
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------- La vue par instrument */
+
+.instrument {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.instrument__header {
+  margin-bottom: 0.9rem;
+}
+
+.instrument__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.instrument__hint {
+  margin: 0.2rem 0 0;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+
+.chip {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.75rem;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.chip:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.chip[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  /* Les cartes s'étalent d'elles-mêmes : trois de front sur un téléphone,
+     davantage sur un écran large. */
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 0.6rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.7rem 0.4rem 0.6rem;
+}
+
+.card__name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.card__degree {
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.card__empty {
+  margin: 1.5rem 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.card__positions {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.card__position {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.card__position:hover {
+  background: var(--muted);
+}
+
+.card__position[aria-pressed="true"] {
+  background: var(--accent);
+}
+
+/* ----------------------------------------------- Un diagramme de manche */
+
+.fretboard {
+  display: block;
+  width: 100%;
+  max-width: 108px;
+  height: auto;
+}
+
+.fretboard__nut {
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.fretboard__fret,
+.fretboard__string {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.fretboard__basefret {
+  fill: var(--muted);
+  font-size: 9px;
+  dominant-baseline: central;
+}
+
+.fretboard__dot,
+.fretboard__barre {
+  fill: var(--accent);
+}
+
+.fretboard__open {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.3;
+}
+
+.fretboard__muted line {
+  stroke: var(--muted);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+/* ------------------------------------------- La légende des degrés */
+
+/* Les trois familles ont chacune leur teinte : c'est la même grammaire que le
+   cercle, où les degrés s'éclaircissent à mesure qu'ils comptent. */
+:root {
+  --role-repos: var(--accent);
+  --role-depart: #7aa2f7;
+  --role-tension: #f7a072;
+}
+
+.legend {
+  margin-top: 1.2rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+}
+
+.legend__summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+  list-style: none;
+}
+
+.legend__summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.45rem;
+  transition: transform 150ms ease;
+}
+
+.legend[open] .legend__summary::before {
+  transform: rotate(90deg);
+}
+
+.legend__summary:hover {
+  color: var(--text);
+}
+
+.legend__body {
+  padding-top: 0.9rem;
+  /* Une ligne de texte trop longue se relit mal : on la borne, même quand la
+     page, elle, s'étale. */
+  max-width: 68ch;
+}
+
+.legend__lead {
+  margin: 0 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.legend__lead strong,
+.legend__lead em {
+  color: var(--text);
+}
+
+.legend__lead code,
+.legend__text code {
+  background: var(--sector);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+}
+
+.legend__heading {
+  margin: 1.3rem 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.legend__degrees,
+.legend__roles {
+  list-style: none;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.legend__degree,
+.legend__role {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+}
+
+.legend__roman {
+  flex: 0 0 2.6rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.legend__badge {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+}
+
+.legend__roman[data-role="repos"],
+.legend__badge[data-role="repos"],
+.match__roman[data-role="repos"] {
+  color: var(--role-repos);
+}
+
+.legend__roman[data-role="depart"],
+.legend__badge[data-role="depart"],
+.match__roman[data-role="depart"] {
+  color: var(--role-depart);
+}
+
+.legend__roman[data-role="tension"],
+.legend__badge[data-role="tension"],
+.match__roman[data-role="tension"] {
+  color: var(--role-tension);
+}
+
+.legend__badge[data-role] {
+  background: color-mix(in srgb, currentcolor 15%, transparent);
+}
+
+.legend__text {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.legend__text strong {
+  color: var(--text);
+}
+
+/* --------------------------------------------- La recherche d'accord */
+
+.finder {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.finder__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.finder__hint {
+  margin: 0.25rem 0 1rem;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.finder__heading {
+  margin: 0 0 0.9rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.found {
+  /* Un nom d'accord et son diagramme : inutile de laisser la carte s'étirer sur
+     toute la page, elle se creuserait d'un grand vide au milieu. */
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.2rem;
+}
+
+.found__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.found__name {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.found__notes {
+  margin: 0.2rem 0 0;
+  color: var(--accent);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+
+/* Les tonalités trouvées se rangent côte à côte quand l'écran le permet — on
+   compare mieux « il est le I d'ici » et « le IV de là » d'un seul regard. */
+.matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.match {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.match__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.match__key {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.match__roman {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.match__open {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.7rem;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.match__open:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.match__role {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.6;
+}
+
+.match__role strong {
+  color: var(--text);
+}
+
+.match__label {
+  margin: 1.1rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.progressions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.progression {
+  background: var(--sector);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+}
+
+.progression__chords {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.progression__chords > span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.progression__chord {
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.1rem 0.35rem;
+}
+
+.progression__chord[data-current] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.progression__arrow {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.progression__what {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.progression__what strong {
+  color: var(--text);
+}
+
+.orphan {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.2rem;
+}
+
+.orphan__why {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel__ring,
+  .sector__label,
+  .sector__major,
+  .sector__minor,
+  .sector__dim,
+  .drawer,
+  .shell {
+    transition: none;
+  }
+}

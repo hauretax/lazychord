@@ -1,0 +1,148 @@
+"use client";
+
+import { useCallback, useState } from "react";
+
+import { ChordFinder } from "@/components/ChordFinder.tsx";
+import { CircleOfFifths } from "@/components/CircleOfFifths.tsx";
+import { InstrumentDrawer } from "@/components/InstrumentDrawer.tsx";
+import { InstrumentView } from "@/components/InstrumentView.tsx";
+import { ScaleStrip } from "@/components/ScaleStrip.tsx";
+import { DEFAULT_INSTRUMENT, instrumentById } from "@/lib/instruments.ts";
+import { CIRCLE } from "@/lib/theory.ts";
+
+type View = "circle" | "instrument" | "chord";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "circle", label: "Cercle" },
+  { id: "instrument", label: "Instrument" },
+  { id: "chord", label: "Accord" },
+];
+
+export default function Home() {
+  const [view, setView] = useState<View>("circle");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [instrumentId, setInstrumentId] = useState(DEFAULT_INSTRUMENT.id);
+
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  // Les trois crans du bas du cercle s'écrivent de deux façons (F♯ ou G♭…).
+  // On retient le choix par cran, pour qu'il survive à un aller-retour.
+  const [useEnharmonic, setUseEnharmonic] = useState<Record<number, boolean>>({});
+
+  // L'accord cherché vit ici, et non dans la vue : « voir sur le cercle » puis
+  // revenir est le trajet normal, et il ne doit rien faire oublier.
+  const [chord, setChord] = useState({ root: "D", typeId: "maj7" });
+
+  const instrument = instrumentById(instrumentId);
+  const position = CIRCLE[selectedIndex];
+  const flipped = Boolean(useEnharmonic[selectedIndex]);
+  const spelling =
+    flipped && position.enharmonic
+      ? position.enharmonic
+      : { major: position.major, minor: position.minor };
+  const alternative = position.enharmonic
+    ? flipped
+      ? position.major
+      : position.enharmonic.major
+    : undefined;
+
+  const toggleEnharmonic = useCallback(() => {
+    setUseEnharmonic((current) => ({
+      ...current,
+      [selectedIndex]: !current[selectedIndex],
+    }));
+  }, [selectedIndex]);
+
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  return (
+    <>
+      <InstrumentDrawer
+        open={drawerOpen}
+        selected={instrument}
+        onSelect={setInstrumentId}
+        onClose={closeDrawer}
+      />
+
+      <div className="shell">
+        <header className="bar">
+          <button
+            type="button"
+            className="bar__menu"
+            onClick={() => setDrawerOpen((open) => !open)}
+            aria-expanded={drawerOpen}
+            aria-label="Choisir un instrument"
+          >
+            <span className="bar__burger" aria-hidden="true" />
+            <span className="bar__instrument">{instrument.name}</span>
+          </button>
+
+          <div className="switch" role="tablist" aria-label="Vue">
+            {VIEWS.map((candidate) => (
+              <button
+                key={candidate.id}
+                type="button"
+                role="tab"
+                className="switch__option"
+                aria-selected={view === candidate.id}
+                onClick={() => setView(candidate.id)}
+              >
+                {candidate.label}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        {/* Chaque vue a sa largeur idéale, et la vue cercle se met en deux
+            colonnes dès qu'il y a la place : voir `globals.css`. */}
+        <main className="page" data-view={view}>
+          {/* Le nom de l'app n'a pas besoin de place à l'écran, mais un lecteur
+              d'écran a besoin d'un titre pour annoncer la page. */}
+          <h1 className="sr-only">Harmonia — outils de composition</h1>
+
+          {view === "circle" && (
+            <>
+              <p className="page__hint">
+                Choisis une tonalité : la roue s’aligne dessus et les degrés se
+                mettent en place.
+              </p>
+              <CircleOfFifths
+                selectedIndex={selectedIndex}
+                useEnharmonic={useEnharmonic}
+                onSelect={setSelectedIndex}
+              />
+              <ScaleStrip
+                tonic={spelling.major}
+                enharmonic={alternative}
+                onToggleEnharmonic={toggleEnharmonic}
+              />
+            </>
+          )}
+
+          {view === "instrument" && (
+            <InstrumentView instrument={instrument} tonic={spelling.major} />
+          )}
+
+          {view === "chord" && (
+            <ChordFinder
+              instrument={instrument}
+              root={chord.root}
+              typeId={chord.typeId}
+              onPick={(root, typeId) => setChord({ root, typeId })}
+              onOpenKey={(index, keyTonic) => {
+                // La tonalité trouvée peut être l'orthographe enharmonique du
+                // cran (Do♯ plutôt que Ré♭) : le cercle doit s'ouvrir sur
+                // celle-là, sinon l'accord qu'on vient de chercher n'y est plus.
+                setUseEnharmonic((current) => ({
+                  ...current,
+                  [index]: CIRCLE[index].enharmonic?.major === keyTonic,
+                }));
+                setSelectedIndex(index);
+                setView("circle");
+              }}
+            />
+          )}
+        </main>
+      </div>
+    </>
+  );
+}
