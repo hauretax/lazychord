@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   CHORD_TYPES,
   CIRCLE,
-  MODES,
+  SCALES,
   chordDegrees,
   chordNotes,
   chordTypeById,
@@ -16,12 +16,14 @@ import {
   keySignature,
   keysContaining,
   majorScale,
-  modeById,
-  modeDegrees,
-  modeFormula,
-  modeScale,
   noteFromFifths,
   parentKeyOf,
+  scaleById,
+  scaleDegrees,
+  scaleFormula,
+  scaleNotes,
+  scaleTonic,
+  scalesFor,
   pitchClass,
   signatureLetters,
 } from "./theory.ts";
@@ -330,7 +332,7 @@ test("un accord a autant de lettres que de notes", () => {
 test("un mode, ce sont les mêmes notes vues d'ailleurs", () => {
   // Mi dorien, ce n'est pas une gamme de plus : ce sont les notes de ré majeur,
   // centrées sur mi. Même armure, même cran du cercle.
-  const dorien = modeScale("D", modeById("dorien"));
+  const dorien = scaleNotes(scaleTonic("D", scaleById("dorien")), scaleById("dorien"));
   assert.deepEqual(dorien, ["E", "F#", "G", "A", "B", "C#", "D"]);
 
   const majeur = majorScale("D");
@@ -342,7 +344,7 @@ test("un mode, ce sont les mêmes notes vues d'ailleurs", () => {
 });
 
 test("les sept modes se lisent à leurs degrés", () => {
-  const degres = (id: string) => modeDegrees(modeScale("C", modeById(id)));
+  const degres = (id: string) => scaleDegrees(scaleById(id));
 
   assert.deepEqual(degres("ionien"), ["1", "2", "3", "4", "5", "6", "7"]);
   assert.deepEqual(degres("dorien"), ["1", "2", "♭3", "4", "5", "6", "♭7"]);
@@ -355,38 +357,120 @@ test("les sept modes se lisent à leurs degrés", () => {
 });
 
 test("la formule d'une gamme", () => {
-  assert.deepEqual(
-    modeFormula(modeScale("C", modeById("ionien"))),
-    ["T", "T", "½", "T", "T", "T", "½"],
-  );
-  assert.deepEqual(
-    modeFormula(modeScale("C", modeById("dorien"))),
-    ["T", "½", "T", "T", "T", "½", "T"],
-  );
+  assert.deepEqual(scaleFormula(scaleById("ionien")), ["T", "T", "½", "T", "T", "T", "½"]);
+  assert.deepEqual(scaleFormula(scaleById("dorien")), ["T", "½", "T", "T", "T", "½", "T"]);
 });
 
 test("on retrouve la tonalité dont un mode est issu", () => {
   // Mi dorien vient de ré majeur : le 2e degré de ré majeur est un mi.
-  assert.deepEqual(parentKeyOf("E", modeById("dorien")), { index: 2, key: "D" });
-  assert.deepEqual(parentKeyOf("C", modeById("ionien")), { index: 0, key: "C" });
+  assert.deepEqual(parentKeyOf("E", scaleById("dorien")), { index: 2, key: "D" });
+  assert.deepEqual(parentKeyOf("C", scaleById("ionien")), { index: 0, key: "C" });
   // Le lydien se pose sur le IV : sol lydien vient donc de ré majeur.
-  assert.deepEqual(parentKeyOf("G", modeById("lydien")), { index: 2, key: "D" });
+  assert.deepEqual(parentKeyOf("G", scaleById("lydien")), { index: 2, key: "D" });
   // Et l'orthographe suit la demande : un Sol♭ lydien vient de Ré♭ majeur.
-  assert.deepEqual(parentKeyOf("Gb", modeById("lydien")), { index: 7, key: "Db" });
+  assert.deepEqual(parentKeyOf("Gb", scaleById("lydien")), { index: 7, key: "Db" });
 });
 
-test("un mode retrouvé retombe sur sa tonique", () => {
-  for (const mode of MODES) {
+test("une gamme retrouvée retombe sur sa tonique", () => {
+  for (const scale of SCALES) {
     for (const position of CIRCLE) {
-      const tonique = modeScale(position.major, mode)[0];
-      const { key } = parentKeyOf(tonique, mode);
+      const tonique = scaleTonic(position.major, scale);
+      const { key } = parentKeyOf(tonique, scale);
       assert.equal(
-        modeScale(key, mode)[0],
+        scaleTonic(key, scale),
         tonique,
-        `${tonique} ${mode.name} ne retombe pas sur lui-même`,
+        `${tonique} ${scale.name} ne retombe pas sur lui-même`,
       );
     }
   }
+});
+
+test("les gammes hors tonalité", () => {
+  const notes = (id: string) =>
+    scaleNotes("C", scaleById(id)).join(" ");
+
+  // La pentatonique majeure, c'est le majeur amputé de ses deux notes qui
+  // grincent : la quarte et la septième. Il ne reste que du solide.
+  assert.equal(notes("penta-majeure"), "C D E G A");
+  assert.equal(notes("penta-mineure"), "C Eb F G Bb");
+  // La « blue note » : une quinte bémol qui ne s'écrit dans aucune gamme.
+  assert.equal(notes("blues"), "C Eb F Gb G Bb");
+  // Le mineur harmonique remonte sa septième pour retrouver une sensible — d'où
+  // le saut d'un ton et demi entre la ♭6 et la 7, son parfum oriental.
+  assert.equal(notes("mineur-harmonique"), "C D Eb F G Ab B");
+  assert.equal(notes("mineur-melodique"), "C D Eb F G A B");
+  assert.equal(notes("alteree"), "C Db Eb E Gb Ab Bb");
+  // Huit notes pour sept lettres : le la sert deux fois. C'est ainsi qu'on
+  // l'écrit vraiment.
+  assert.equal(notes("dim-ton-demi"), "C D Eb F Gb Ab A B");
+  assert.equal(notes("par-tons"), "C D E F# G# Bb");
+});
+
+test("les gammes hors tonalité ne sont modes de rien", () => {
+  // C'est ce qui les rend indispensables : elles ne sortent d'aucune tonalité,
+  // donc elles vont là où aucun mode ne peut aller.
+  for (const id of ["penta-majeure", "blues", "alteree", "dim-ton-demi", "par-tons"]) {
+    assert.equal(scaleById(id).parentDegree, undefined, id);
+    // Leur tonique est simplement la note demandée : elles ne se posent sur
+    // aucun degré.
+    assert.equal(scaleTonic("Eb", scaleById(id)), "Eb");
+  }
+});
+
+test("chaque gamme a autant de lettres que de notes, et des degrés nommés", () => {
+  for (const scale of SCALES) {
+    assert.equal(
+      scale.steps.length,
+      scale.intervals.length,
+      `${scale.name} : ${scale.steps.length} lettres pour ${scale.intervals.length} notes`,
+    );
+
+    const degrees = scaleDegrees(scale);
+    assert.equal(degrees.length, scale.intervals.length, scale.name);
+    assert.ok(
+      !degrees.some((degree) => degree.includes("undefined")),
+      `${scale.name} : degré manquant`,
+    );
+
+    // Et les hauteurs doivent tomber juste, quelle que soit la tonique.
+    for (const tonic of ["C", "F#", "Bb", "Eb"]) {
+      const heard = scaleNotes(tonic, scale).map(pitchClass);
+      const wanted = scale.intervals.map(
+        (interval) => (pitchClass(tonic) + interval) % 12,
+      );
+      assert.deepEqual(heard, wanted, `${tonic} ${scale.name}`);
+    }
+  }
+});
+
+test("les accords sans degré ont enfin une gamme", () => {
+  // C'était le cul-de-sac de l'app : ces accords n'appartiennent à aucune
+  // tonalité, donc elle disait « pas de degré » et s'arrêtait là.
+  const gammes = (id: string) =>
+    scalesFor(chordTypeById(id)).map((scale) => scale.id);
+
+  assert.deepEqual(gammes("dim7"), ["dim-ton-demi"]);
+  assert.deepEqual(gammes("aug"), ["par-tons"]);
+  assert.deepEqual(gammes("7#9"), ["alteree", "dim-demi-ton"]);
+  assert.deepEqual(gammes("mmaj7"), ["mineur-melodique", "mineur-harmonique"]);
+  assert.deepEqual(gammes("9#11"), ["lydien-dominant"]);
+
+  // Et aucun accord ne doit rester orphelin.
+  for (const type of CHORD_TYPES) {
+    assert.ok(
+      scalesFor(type).length > 0,
+      `${type.label} : aucune gamme à jouer dessus`,
+    );
+  }
+});
+
+test("le mode d'un accord diatonique est celui de son degré", () => {
+  // Le pont entre les deux moitiés de l'app : un accord diatonique reçoit le
+  // mode de son degré. Le V, c'est le mixolydien.
+  assert.ok(scalesFor(chordTypeById("dom7")).some((s) => s.id === "mixolydien"));
+  assert.ok(scalesFor(chordTypeById("min7")).some((s) => s.id === "dorien"));
+  assert.ok(scalesFor(chordTypeById("halfDim")).some((s) => s.id === "locrien"));
+  assert.ok(scalesFor(chordTypeById("maj7")).some((s) => s.id === "ionien"));
 });
 
 test("le rôle de chaque note d'un accord", () => {

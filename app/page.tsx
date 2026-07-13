@@ -11,7 +11,7 @@ import { ScaleStrip } from "@/components/ScaleStrip.tsx";
 import { ScaleView } from "@/components/ScaleView.tsx";
 import { track, trackView } from "@/lib/analytics.ts";
 import { DEFAULT_INSTRUMENT, instrumentById } from "@/lib/instruments.ts";
-import { CIRCLE, modeById } from "@/lib/theory.ts";
+import { CIRCLE, parentKeyOf, scaleById } from "@/lib/theory.ts";
 
 type View = "circle" | "scale" | "instrument" | "chord";
 
@@ -36,7 +36,7 @@ export default function Home() {
    * état, donc, et aucun onglet ne redemande jamais ce qu'un autre sait déjà.
    */
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [modeId, setModeId] = useState("ionien");
+  const [scaleId, setScaleId] = useState("ionien");
 
   // Les trois crans du bas du cercle s'écrivent de deux façons (F♯ ou G♭…).
   // On retient le choix par cran, pour qu'il survive à un aller-retour.
@@ -46,7 +46,7 @@ export default function Home() {
   // revenir est le trajet normal, et il ne doit rien faire oublier.
   const [chord, setChord] = useState({ root: "D", typeId: "maj7" });
 
-  const mode = modeById(modeId);
+  const scale = scaleById(scaleId);
   const instrument = instrumentById(instrumentId);
   const position = CIRCLE[selectedIndex];
   const flipped = Boolean(useEnharmonic[selectedIndex]);
@@ -163,7 +163,7 @@ export default function Home() {
               <ScaleStrip
                 tonic={spelling.major}
                 instrument={instrument}
-                mode={mode}
+                scale={scale}
                 enharmonic={alternative}
                 onToggleEnharmonic={toggleEnharmonic}
                 onOpenScale={() => setView("scale")}
@@ -175,10 +175,10 @@ export default function Home() {
             <ScaleView
               instrument={instrument}
               keyTonic={spelling.major}
-              mode={mode}
-              onChangeMode={(id) => {
-                setModeId(id);
-                track("mode", { mode: id });
+              scale={scale}
+              onChangeScale={(id) => {
+                setScaleId(id);
+                track("gamme", { gamme: id });
               }}
               onChangeTonic={chooseTonic}
             />
@@ -194,6 +194,17 @@ export default function Home() {
               root={chord.root}
               typeId={chord.typeId}
               onPick={(root, typeId) => setChord({ root, typeId })}
+              /* Le pont : depuis un accord, aller travailler sa gamme. C'est ce
+                 qui rend jouables les altérés et les diminués 7, jusqu'ici un
+                 cul-de-sac — ils n'ont pas de degré, mais ils ont une gamme. */
+              onOpenScale={(scaleRoot, id) => {
+                const target = scaleById(id);
+                const parent = parentKeyOf(scaleRoot, target);
+                setScaleId(id);
+                chooseTonic(parent.index, parent.key);
+                setView("scale");
+                track("gamme", { gamme: id, depuis: "accord" });
+              }}
               onOpenKey={(index, keyTonic) => {
                 // La tonalité trouvée peut être l'orthographe enharmonique du
                 // cran (Do♯ plutôt que Ré♭) : le cercle doit s'ouvrir sur

@@ -17,6 +17,7 @@ import {
   formatNote,
   frenchName,
   keysContaining,
+  scalesFor,
   type ChordFamily,
   type KeyMatch,
   type Note,
@@ -81,6 +82,8 @@ export interface ChordFinderProps {
   onPick: (root: Note, typeId: string) => void;
   /** Aller voir la tonalité trouvée sur le cercle, dans son orthographe. */
   onOpenKey: (index: number, tonic: Note) => void;
+  /** Aller travailler la gamme qui va sur cet accord. */
+  onOpenScale: (tonic: Note, scaleId: string) => void;
 }
 
 export function ChordFinder({
@@ -89,9 +92,11 @@ export function ChordFinder({
   typeId,
   onPick,
   onOpenKey,
+  onOpenScale,
 }: ChordFinderProps) {
   const type = chordTypeById(typeId);
   const matches = keysContaining(root, type);
+  const scales = scalesFor(type);
   const name = formatNote(root) + type.suffix;
 
   return (
@@ -165,6 +170,26 @@ export function ChordFinder({
             </li>
           ))}
         </ol>
+
+        {/* Ce qui rend jouables les accords qui n'ont aucun degré : ils n'ont
+            pas de tonalité, mais ils ont une gamme. */}
+        {scales.length > 0 && (
+          <div className="found__scales">
+            <h4 className="scale__label">Quoi jouer dessus</h4>
+            <div className="chips">
+              {scales.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  type="button"
+                  className="chip chip--scale"
+                  onClick={() => onOpenScale(root, candidate.id)}
+                >
+                  {formatNote(root)} {candidate.name.toLowerCase()} →
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {matches.length > 0 ? (

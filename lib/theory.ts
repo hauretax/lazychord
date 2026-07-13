@@ -414,13 +414,25 @@ export function isDiatonic(type: ChordType): boolean {
  * quatrième lettre après ré est do, et il faut la baisser d'un demi-ton.
  */
 export function chordNotes(root: Note, type: ChordType): Note[] {
+  return spell(root, type.intervals, type.steps);
+}
+
+/**
+ * Orthographie une suite d'intervalles à partir d'une fondamentale.
+ *
+ * Les lettres viennent de `steps`, l'altération de chacune est celle qui tombe
+ * sur la bonne hauteur. Un accord et une gamme se construisent exactement
+ * pareil : c'est la même fonction qui donne le Do♭ d'un Ré diminué 7 et le Sol♭
+ * d'un Do blues.
+ */
+function spell(root: Note, intervals: number[], steps: number[]): Note[] {
   const { letter } = parseNote(root);
   const start = LETTERS.indexOf(letter);
   const base = pitchClass(root);
 
-  return type.steps.map((step, index) => {
+  return steps.map((step, index) => {
     const noteLetter = LETTERS[(start + step) % 7];
-    const wanted = mod(base + type.intervals[index], 12);
+    const wanted = mod(base + intervals[index], 12);
     // Ramené dans [-6, 5] : on prend l'altération la plus simple qui tombe juste.
     const alteration = mod(wanted - LETTER_PITCH[noteLetter] + 6, 12) - 6;
     return noteLetter + alterationSuffix(alteration);
@@ -514,35 +526,71 @@ export function chordPitchClasses(root: Note, type: ChordType): number[] {
   return type.intervals.map((interval) => mod(base + interval, 12));
 }
 
-export interface Mode {
+export type ScaleFamily =
+  | "modes"
+  | "pentatoniques"
+  | "mineures"
+  | "jazz"
+  | "symetriques";
+
+export const SCALE_FAMILY_LABELS: Record<ScaleFamily, string> = {
+  modes: "Les modes du majeur",
+  pentatoniques: "Pentatoniques et blues",
+  mineures: "Mineures",
+  jazz: "Couleurs du jazz",
+  symetriques: "Symétriques",
+};
+
+export interface ScaleType {
   id: string;
   name: string;
-  /** Le degré de la gamme majeure sur lequel il se pose. 0 = ionien. */
-  degree: number;
-  /** Ce qu'il sonne. */
+  family: ScaleFamily;
+  /** Les intervalles depuis la tonique, en demi-tons. */
+  intervals: number[];
+  /**
+   * De combien de lettres chaque note s'éloigne de la tonique.
+   *
+   * C'est ce qui donne l'orthographe. Une gamme diminuée compte huit notes pour
+   * sept lettres : l'une d'elles sert deux fois (la♭ puis la), et c'est ainsi
+   * qu'on l'écrit vraiment.
+   */
+  steps: number[];
   what: string;
   /**
-   * La note qui grince, quand il y en a une : son rang dans la gamme (0-6).
+   * Le degré de la gamme majeure dont cette gamme est un mode.
    *
-   * Ce n'est pas une note interdite — c'est une note qui, tenue sur l'accord,
-   * frotte contre lui. On la traverse, on ne s'y pose pas.
+   * Les sept modes en ont un : c'est ce qui les relie au cercle. Les autres n'en
+   * ont pas — elles ne sortent d'aucune tonalité, et c'est justement pour ça
+   * qu'elles servent sur les accords qui n'ont aucun degré.
    */
+  parentDegree?: number;
+  /** La note qui grince : son rang dans la gamme. */
   avoid?: number;
   avoidWhy?: string;
 }
 
+/** Les sept lettres d'affilée : le cas de la plupart des gammes. */
+const SEVEN = [0, 1, 2, 3, 4, 5, 6];
+
 /**
- * Les sept modes du majeur.
+ * Les gammes.
  *
- * Ce ne sont pas sept gammes : c'est **une** gamme, jouée depuis sept endroits.
- * Mi dorien, ce sont les notes de ré majeur centrées sur mi — même armure, même
- * cran du cercle. Seul le centre de gravité bouge, et avec lui toute la couleur.
+ * Les sept premières sont **une seule** gamme jouée depuis sept endroits : mi
+ * dorien, ce sont les notes de ré majeur centrées sur mi. Même armure, même cran
+ * du cercle — seul le centre de gravité bouge.
+ *
+ * Les suivantes ne sont modes de rien : elles ne sortent d'aucune tonalité. C'est
+ * précisément ce qui les rend indispensables — ce sont elles qui rendent jouables
+ * les accords qui n'occupent aucun degré.
  */
-export const MODES: Mode[] = [
+export const SCALES: ScaleType[] = [
   {
     id: "ionien",
     name: "Ionien",
-    degree: 0,
+    family: "modes",
+    parentDegree: 0,
+    intervals: [0, 2, 4, 5, 7, 9, 11],
+    steps: SEVEN,
     what: "Le majeur lui-même. Lumineux, au repos — c'est la maison.",
     avoid: 3,
     avoidWhy:
@@ -551,14 +599,20 @@ export const MODES: Mode[] = [
   {
     id: "dorien",
     name: "Dorien",
-    degree: 1,
+    family: "modes",
+    parentDegree: 1,
+    intervals: [0, 2, 3, 5, 7, 9, 10],
+    steps: SEVEN,
     what:
       "Mineur, mais sa sixte reste majeure : mélancolique sans être triste. Le mode du jazz modal et du funk.",
   },
   {
     id: "phrygien",
     name: "Phrygien",
-    degree: 2,
+    family: "modes",
+    parentDegree: 2,
+    intervals: [0, 1, 3, 5, 7, 8, 10],
+    steps: SEVEN,
     what:
       "Mineur sombre. Sa seconde mineure, collée à la tonique, lui donne sa couleur espagnole.",
     avoid: 1,
@@ -568,14 +622,20 @@ export const MODES: Mode[] = [
   {
     id: "lydien",
     name: "Lydien",
-    degree: 3,
+    family: "modes",
+    parentDegree: 3,
+    intervals: [0, 2, 4, 6, 7, 9, 11],
+    steps: SEVEN,
     what:
       "Majeur, avec une quarte augmentée. Flottant, suspendu — et aucune note n'y grince. C'est pour ça qu'on l'aime.",
   },
   {
     id: "mixolydien",
     name: "Mixolydien",
-    degree: 4,
+    family: "modes",
+    parentDegree: 4,
+    intervals: [0, 2, 4, 5, 7, 9, 10],
+    steps: SEVEN,
     what:
       "Majeur, mais sa septième est mineure : il ne se repose jamais tout à fait. Le mode du blues et du rock.",
     avoid: 3,
@@ -584,57 +644,173 @@ export const MODES: Mode[] = [
   {
     id: "eolien",
     name: "Éolien",
-    degree: 5,
+    family: "modes",
+    parentDegree: 5,
+    intervals: [0, 2, 3, 5, 7, 8, 10],
+    steps: SEVEN,
     what: "Le mineur naturel. Le mode triste par excellence.",
     avoid: 5,
-    avoidWhy: "la sixte mineure est à un demi-ton de la quinte : elle assombrit tout",
+    avoidWhy:
+      "la sixte mineure est à un demi-ton de la quinte : elle assombrit tout",
   },
   {
     id: "locrien",
     name: "Locrien",
-    degree: 6,
+    family: "modes",
+    parentDegree: 6,
+    intervals: [0, 1, 3, 5, 6, 8, 10],
+    steps: SEVEN,
     what:
       "Sa quinte est diminuée : rien n'y tient debout. On ne s'y installe pas, on le traverse.",
     avoid: 1,
     avoidWhy: "la seconde mineure est collée à une tonique déjà bancale",
   },
+
+  {
+    id: "penta-majeure",
+    name: "Pentatonique majeure",
+    family: "pentatoniques",
+    intervals: [0, 2, 4, 7, 9],
+    steps: [0, 1, 2, 4, 5],
+    what:
+      "Le majeur amputé de ses deux notes qui grincent — la quarte et la septième. Il ne reste que du solide : c'est la gamme sur laquelle on ne peut pas se tromper. La première qu'on travaille, et souvent la dernière qu'on quitte.",
+  },
+  {
+    id: "penta-mineure",
+    name: "Pentatonique mineure",
+    family: "pentatoniques",
+    intervals: [0, 3, 5, 7, 10],
+    steps: [0, 2, 3, 4, 6],
+    what:
+      "La même, vue depuis sa sixte : cinq notes qui vont sur presque tout ce qui est mineur. Le rock entier tient là-dedans.",
+  },
+  {
+    id: "blues",
+    name: "Blues",
+    family: "pentatoniques",
+    intervals: [0, 3, 5, 6, 7, 10],
+    steps: [0, 2, 3, 4, 4, 6],
+    what:
+      "La pentatonique mineure, plus une note : la quinte bémol. Elle ne s'écrit dans aucune gamme classique — c'est la « blue note », celle qui gratte, celle qu'on fait glisser vers la quinte.",
+  },
+
+  {
+    id: "mineur-harmonique",
+    name: "Mineur harmonique",
+    family: "mineures",
+    intervals: [0, 2, 3, 5, 7, 8, 11],
+    steps: SEVEN,
+    what:
+      "Le mineur naturel dont on a remonté la septième, pour lui rendre une sensible — sans elle, le mineur n'avait pas de dominante qui tire vers lui. L'écart d'un ton et demi qui en résulte lui donne son parfum oriental.",
+  },
+  {
+    id: "mineur-melodique",
+    name: "Mineur mélodique",
+    family: "mineures",
+    intervals: [0, 2, 3, 5, 7, 9, 11],
+    steps: SEVEN,
+    what:
+      "Un majeur dont seule la tierce est mineure. Il corrige le saut du mineur harmonique tout en gardant sa sensible. C'est la gamme du mMaj7 — et la mère de toutes les couleurs du jazz.",
+  },
+
+  {
+    id: "lydien-dominant",
+    name: "Lydien dominant",
+    family: "jazz",
+    intervals: [0, 2, 4, 6, 7, 9, 10],
+    steps: SEVEN,
+    what:
+      "Un mixolydien à quarte augmentée : la 7e mineure de la dominante, mais sans la quarte qui grinçait. C'est la gamme des accords 7♯11 et 13.",
+  },
+  {
+    id: "lydien-augmente",
+    name: "Lydien augmenté",
+    family: "jazz",
+    intervals: [0, 2, 4, 6, 8, 9, 11],
+    steps: SEVEN,
+    what:
+      "Un lydien dont la quinte est augmentée : la gamme du maj7♯5. Suspendue, sans aucun point d'appui — elle plane.",
+  },
+  {
+    id: "alteree",
+    name: "Altérée",
+    family: "jazz",
+    intervals: [0, 1, 3, 4, 6, 8, 10],
+    steps: [0, 1, 2, 2, 4, 5, 6],
+    what:
+      "Toutes les tensions d'une dominante, réunies : ♭9, ♯9, ♭5, ♯5. Rien n'y est stable, et c'est le but — elle ne sert qu'à rendre la résolution plus violente. (Son ♭3 s'appelle ♯9 dans les grilles, et son ♭6, ♯5 : même note, autre lecture.)",
+  },
+
+  {
+    id: "dim-ton-demi",
+    name: "Diminuée (ton–demi)",
+    family: "symetriques",
+    intervals: [0, 2, 3, 5, 6, 8, 9, 11],
+    steps: [0, 1, 2, 3, 4, 5, 5, 6],
+    what:
+      "Huit notes, ton et demi-ton en alternance. Parfaitement symétrique : elle n'appartient à aucune tonalité, et se répète tous les trois demi-tons. C'est la gamme de l'accord diminué 7.",
+  },
+  {
+    id: "dim-demi-ton",
+    name: "Diminuée (demi–ton)",
+    family: "symetriques",
+    intervals: [0, 1, 3, 4, 6, 7, 9, 10],
+    steps: [0, 1, 2, 2, 3, 4, 5, 6],
+    what:
+      "La même, commencée par le demi-ton. Elle contient la ♭9, la ♯9 et la ♯11 : c'est la gamme des dominantes 7♭9.",
+  },
+  {
+    id: "par-tons",
+    name: "Par tons",
+    family: "symetriques",
+    intervals: [0, 2, 4, 6, 8, 10],
+    steps: [0, 1, 2, 3, 4, 6],
+    what:
+      "Six notes, six tons entiers — aucun demi-ton, donc aucune sensible, donc aucun repos. On flotte. C'est la gamme de l'accord augmenté.",
+  },
 ];
 
-export function modeById(id: string): Mode {
-  const mode = MODES.find((candidate) => candidate.id === id);
-  if (!mode) throw new Error(`Mode inconnu : "${id}"`);
-  return mode;
+export function scaleById(id: string): ScaleType {
+  const scale = SCALES.find((candidate) => candidate.id === id);
+  if (!scale) throw new Error(`Gamme inconnue : "${id}"`);
+  return scale;
 }
 
 /** Les intervalles de la gamme majeure, en demi-tons — la règle qu'on compare. */
 const MAJOR_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
 
 /**
- * Les sept notes d'un mode : la gamme de la tonalité, tournée pour commencer sur
- * le degré du mode. Ce sont exactement les mêmes notes.
+ * La tonique d'une gamme, à partir de la tonalité choisie sur le cercle.
+ *
+ * Un mode se pose sur un degré du majeur : le dorien sur le 2e, donc mi dorien
+ * pour ré majeur. Les autres gammes ne sont modes de rien — leur tonique est
+ * simplement la note choisie.
  */
-export function modeScale(key: Note, mode: Mode): Note[] {
-  const scale = majorScale(key);
-  return Array.from(
-    { length: 7 },
-    (_, index) => scale[(mode.degree + index) % 7],
-  );
+export function scaleTonic(key: Note, scale: ScaleType): Note {
+  return scale.parentDegree === undefined
+    ? key
+    : majorScale(key)[scale.parentDegree];
+}
+
+/** Les notes d'une gamme, correctement orthographiées. */
+export function scaleNotes(tonic: Note, scale: ScaleType): Note[] {
+  return spell(tonic, scale.intervals, scale.steps);
 }
 
 /**
- * Le chiffrage des degrés d'un mode : `1 2 ♭3 4 5 6 ♭7` pour le dorien.
+ * Le chiffrage des degrés : `1 2 ♭3 4 5 6 ♭7` pour le dorien.
  *
  * Rien n'est écrit en dur : on compare chaque note à ce qu'elle serait dans un
- * majeur, et on note l'écart. C'est ce qui rend le mode lisible d'un coup d'œil
- * — le ♭3 du dorien saute aux yeux, et c'est lui qui le rend mineur.
+ * majeur, et on note l'écart. C'est ce qui rend une gamme lisible d'un coup
+ * d'œil — le ♭3 du dorien saute aux yeux, et c'est lui qui le rend mineur.
  */
-export function modeDegrees(scale: Note[]): string[] {
-  const tonic = pitchClass(scale[0]);
-  return scale.map((note, index) => {
-    const heard = mod(pitchClass(note) - tonic, 12);
-    const shift = heard - MAJOR_INTERVALS[index];
-    const sign = shift === 0 ? "" : shift > 0 ? "♯".repeat(shift) : "♭".repeat(-shift);
-    return sign + (index + 1);
+export function scaleDegrees(scale: ScaleType): string[] {
+  return scale.intervals.map((interval, index) => {
+    const step = scale.steps[index];
+    const shift = mod(interval, 12) - MAJOR_INTERVALS[step];
+    const sign =
+      shift === 0 ? "" : shift > 0 ? "♯".repeat(shift) : "♭".repeat(-shift);
+    return sign + (step + 1);
   });
 }
 
@@ -666,7 +842,7 @@ const PERFECT = new Set([1, 4, 5, 11]);
 /**
  * Ce que chaque note fait dans l'accord.
  *
- * Même mécanique que pour les modes : on compare l'intervalle à ce qu'il serait
+ * Même mécanique que pour les gammes : on compare l'intervalle à ce qu'il serait
  * dans un majeur, et l'écart nomme la note. C'est ce qui distingue un `♭5` d'un
  * `5` — et donc un accord diminué d'un accord mineur, alors que leurs deux
  * premières notes sont identiques.
@@ -710,24 +886,27 @@ export function chordDegrees(root: Note, type: ChordType): ChordDegree[] {
 }
 
 /** La formule d'une gamme : `T T ½ T T T ½` pour le majeur. */
-export function modeFormula(scale: Note[]): string[] {
-  return scale.map((note, index) => {
-    const next = scale[(index + 1) % 7];
-    const step = mod(pitchClass(next) - pitchClass(note), 12);
-    return step === 2 ? "T" : step === 1 ? "½" : `${step / 2}T`;
+export function scaleFormula(scale: ScaleType): string[] {
+  const { intervals } = scale;
+  return intervals.map((interval, index) => {
+    const next = index === intervals.length - 1 ? 12 : intervals[index + 1];
+    const step = next - interval;
+    return step === 1 ? "½" : step === 2 ? "T" : step === 3 ? "1½" : `${step / 2}T`;
   });
 }
 
 /**
- * La tonalité dont ce mode est issu.
+ * La tonalité dont un mode est issu — celle qui, sur son degré, produit
+ * exactement la note voulue. Mi dorien vient de ré majeur, parce que le 2e degré
+ * de ré majeur est un mi. Et l'orthographe suit : qui demande un Sol♭ lydien
+ * obtient Ré♭ majeur, pas Do♯.
  *
- * On cherche celle qui, sur le degré du mode, produit exactement la note voulue.
- * Mi dorien vient de ré majeur, parce que le 2e degré de ré majeur est un mi. Et
- * l'orthographe suit : qui demande un Sol♭ lydien obtient Ré♭ majeur, pas Do♯.
+ * Les gammes qui ne sont modes de rien n'ont pas de tonalité parente : elles ne
+ * vivent pas sur le cercle. On les pose alors sur leur propre tonique.
  */
 export function parentKeyOf(
   tonic: Note,
-  mode: Mode,
+  scale: ScaleType,
 ): { index: number; key: Note } {
   const target = pitchClass(tonic);
   const { letter } = parseNote(tonic);
@@ -740,7 +919,7 @@ export function parentKeyOf(
     );
 
     for (const key of spellings) {
-      const found = modeScale(key, mode)[0];
+      const found = scaleTonic(key, scale);
       if (pitchClass(found) !== target) continue;
 
       const candidate = { index: position.index, key };
@@ -750,8 +929,80 @@ export function parentKeyOf(
     }
   }
 
-  if (!fallback) throw new Error(`Mode introuvable : ${tonic} ${mode.name}`);
+  if (!fallback) throw new Error(`Gamme introuvable : ${tonic} ${scale.name}`);
   return fallback;
+}
+
+/**
+ * Les gammes qu'on peut jouer sur un accord.
+ *
+ * C'est le pont entre les deux moitiés de l'app. Un accord diatonique reçoit le
+ * mode de son degré ; un accord sans degré — un altéré, un diminué 7 — reçoit la
+ * gamme qui a été faite pour lui. C'est ce qui les rend enfin jouables.
+ */
+const CHORD_SCALES: Record<string, string[]> = {
+  major: ["ionien", "lydien", "penta-majeure"],
+  minor: ["dorien", "eolien", "penta-mineure"],
+  dim: ["locrien", "dim-ton-demi"],
+  aug: ["par-tons"],
+
+  maj7: ["ionien", "lydien"],
+  min7: ["dorien", "eolien", "penta-mineure"],
+  dom7: ["mixolydien", "blues", "penta-majeure"],
+  halfDim: ["locrien"],
+  dim7: ["dim-ton-demi"],
+  mmaj7: ["mineur-melodique", "mineur-harmonique"],
+
+  sixth: ["ionien", "penta-majeure"],
+  m6: ["dorien", "mineur-melodique"],
+  sixNine: ["ionien", "penta-majeure"],
+  m69: ["dorien"],
+
+  sus2: ["mixolydien", "ionien"],
+  sus4: ["mixolydien"],
+  "7sus4": ["mixolydien"],
+
+  add9: ["ionien", "lydien"],
+  madd9: ["dorien"],
+  "9": ["mixolydien", "lydien-dominant"],
+  m9: ["dorien"],
+  maj9: ["ionien", "lydien"],
+  mmaj9: ["mineur-melodique"],
+  "11": ["mixolydien"],
+  m11: ["dorien"],
+  maj11: ["ionien"],
+  mmaj11: ["mineur-melodique"],
+  "13": ["mixolydien", "lydien-dominant"],
+  maj13: ["ionien", "lydien"],
+
+  "7b5": ["lydien-dominant", "alteree"],
+  aug7: ["alteree", "par-tons"],
+  maj7b5: ["lydien"],
+  "maj7#5": ["lydien-augmente"],
+  mmaj7b5: ["mineur-harmonique"],
+  "7b9": ["dim-demi-ton", "alteree"],
+  "7#9": ["alteree", "dim-demi-ton"],
+  "9b5": ["lydien-dominant", "alteree"],
+  aug9: ["alteree"],
+  "9#11": ["lydien-dominant"],
+};
+
+/** Les gammes qu'on peut jouer sur cet accord. */
+export function scalesFor(type: ChordType): ScaleType[] {
+  return (CHORD_SCALES[type.id] ?? []).map(scaleById);
+}
+
+/**
+ * Le trajet inverse : les accords sur lesquels cette gamme se joue.
+ *
+ * C'est la réponse que cherche celui qui travaille une gamme — « bon, et je la
+ * pose sur quoi ? ». Et pour les pentatoniques, la blues ou l'altérée, qui ne
+ * sont modes de rien, c'est la seule qui vaille.
+ */
+export function chordsPlayableWith(scale: ScaleType): ChordType[] {
+  return CHORD_TYPES.filter((type) =>
+    (CHORD_SCALES[type.id] ?? []).includes(scale.id),
+  );
 }
 
 export interface KeyMatch {

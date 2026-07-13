@@ -11,19 +11,19 @@ import {
   formatNote,
   keySignature,
   majorScale,
-  modeScale,
+  scaleTonic,
   signatureLetters,
   type ChordSize,
-  type Mode,
   type Note,
+  type ScaleType,
 } from "@/lib/theory.ts";
 
 export interface ScaleStripProps {
   tonic: Note;
   /** L'instrument choisi dans le tiroir : c'est lui qui dessine l'aperçu. */
   instrument: Instrument;
-  /** Le mode courant — la même gamme, mais où pose-t-on le pied ? */
-  mode: Mode;
+  /** La gamme courante — celle que tous les onglets partagent. */
+  scale: ScaleType;
   /** L'autre orthographe de la tonique, si le cran en a une. */
   enharmonic?: Note;
   onToggleEnharmonic: () => void;
@@ -33,7 +33,7 @@ export interface ScaleStripProps {
 export function ScaleStrip({
   tonic,
   instrument,
-  mode,
+  scale,
   enharmonic,
   onToggleEnharmonic,
   onOpenScale,
@@ -45,7 +45,7 @@ export function ScaleStrip({
   // qu'on regardait : l'aperçu se referme plutôt que de montrer un intrus.
   useEffect(() => setPicked(null), [tonic, size]);
 
-  const scale = majorScale(tonic);
+  const notes = majorScale(tonic);
   const chords = diatonicChords(tonic, size);
   const letters = signatureLetters(tonic);
   const symbol = keySignature(tonic) >= 0 ? "♯" : "♭";
@@ -73,18 +73,32 @@ export function ScaleStrip({
         )}
       </header>
 
-      {/* Le mode courant, rappelé ici : les onglets partagent une seule gamme,
-          et le cercle doit dire où l'on se tient dedans. */}
-      {mode.degree !== 0 && (
+      {/* La gamme courante, rappelée ici : les onglets n'en partagent qu'une, et
+          le cercle doit dire où l'on se tient dedans. Une gamme qui n'est mode
+          de rien ne vit pas sur le cercle — on le dit plutôt que de le taire. */}
+      {scale.id !== "ionien" && (
         <button type="button" className="strip__mode" onClick={onOpenScale}>
-          Centré sur <strong>{formatNote(modeScale(tonic, mode)[0])}</strong> —{" "}
-          {mode.name.toLowerCase()} →
+          {scale.parentDegree === undefined ? (
+            <>
+              Gamme courante :{" "}
+              <strong>
+                {formatNote(scaleTonic(tonic, scale))} {scale.name.toLowerCase()}
+              </strong>{" "}
+              — hors du cercle →
+            </>
+          ) : (
+            <>
+              Centré sur{" "}
+              <strong>{formatNote(scaleTonic(tonic, scale))}</strong> —{" "}
+              {scale.name.toLowerCase()} →
+            </>
+          )}
         </button>
       )}
 
       <h3 className="strip__label">Notes jouables</h3>
       <ol className="strip__row strip__row--notes">
-        {scale.map((note, degree) => (
+        {notes.map((note, degree) => (
           <li key={note}>
             <button
               type="button"
