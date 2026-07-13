@@ -67,6 +67,26 @@ Un cran qui entre dans la tonalité en épouse l'orthographe : en Fa♯ majeur, 
 dominante s'écrit **Do♯** et non Ré♭. Sans ça, la roue contredirait la gamme
 affichée juste en dessous.
 
+### Les instruments — `lib/instruments.ts`
+
+Six instruments, en trois familles. Aucun doigté n'est inventé :
+
+- **Ukulélé** — sol aigu, sol grave, baryton. Les deux premiers partagent les
+  mêmes doigtés (seule la hauteur de la corde de sol change). Le **baryton** est
+  accordé exactement cinq demi-tons sous le sol grave, corde par corde : un
+  doigté de ukulélé y donne donc le même accord une quarte plus bas. Pour y jouer
+  un Do, on lit le doigté du Fa. Ce n'est pas une approximation — c'est la même
+  main, sur un instrument transposé.
+- **Guitare** — standard, et le **guitalélé**, accordé une quarte au-dessus, qui
+  emprunte les doigtés de la guitare par le même mécanisme.
+- **Piano** — il ne consulte aucune grille. Un accord au piano, ce sont ses
+  notes : le clavier se déduit entièrement de la théorie, ce qui lui permet de
+  dessiner les trente-neuf types sans la moindre donnée.
+
+Mandoline, banjo et basse sont absents faute de données fiables. Les générer
+donnerait des positions justes mais que personne ne joue — mieux vaut ne rien
+montrer.
+
 ### Les doigtés — `lib/chord-shapes.ts`
 
 On a d'abord essayé de les *déduire* de l'accordage : énumérer les cases qui
@@ -77,13 +97,19 @@ plutôt qu'en 0333). Un outil de référence doit montrer les formes que les
 musiciens ont réellement sous les doigts.
 
 Les doigtés viennent donc de [chords-db](https://github.com/tombatossals/chords-db)
-(licence MIT), élagués aux dix types d'accords qu'on affiche et à trois
-positions chacun. Ils sont indexés par **hauteur** et non par nom : le Mi♯ de la
-sensible de Fa♯ majeur retombe ainsi sur les formes de Fa — c'est la même note
-sous les doigts.
+(licence MIT) — **trente-neuf types d'accords**, trois positions chacun, indexés
+par **hauteur** et non par nom : le Mi♯ de la sensible de Fa♯ majeur retombe ainsi
+sur les formes de Fa, c'est la même note sous les doigts.
 
-Le fichier est généré par `npm run shapes` (voir `scripts/gen-shapes.mjs`), qui
-échoue bruyamment si une fondamentale se retrouve sans accords.
+**Mais la base ment, parfois.** Son Si♭m7 de guitare joue un La m7 ; son Si m(add9)
+de ukulélé est une copie du La m(add9). Un diagramme faux ressemble en tout point
+à un diagramme juste — on ne peut pas le voir.
+
+`npm run shapes` calcule donc, pour chaque doigté, les notes qu'il fait
+réellement sonner, et **écarte tout ce qui joue une note étrangère à l'accord**.
+Sur 2 800 doigtés, 29 ont été rejetés, et 4 accords se retrouvent sans aucun
+doigté valide (l'app dit alors « pas de doigté connu »). Un accord manquant vaut
+mieux qu'un accord faux.
 
 ### Hors-ligne — `public/sw.js`
 

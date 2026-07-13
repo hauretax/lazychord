@@ -1,6 +1,7 @@
 "use client";
 
 import { Fretboard } from "@/components/Fretboard.tsx";
+import { Keyboard } from "@/components/Keyboard.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { noteOnFretboard, shapesFor } from "@/lib/shapes.ts";
 import {
@@ -27,18 +28,22 @@ export interface FretPeekProps {
  * toucher : les doigtés d'un accord, ou l'endroit où tombe une note.
  */
 export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
-  const boards =
-    picked.kind === "chord"
+  const keyboard = instrument.kind === "keyboard";
+
+  const boards = keyboard
+    ? []
+    : picked.kind === "chord"
       ? shapesFor(instrument, picked.root, picked.type)
       : [noteOnFretboard(instrument, picked.note)];
 
-  const title =
-    picked.kind === "chord" ? picked.name : formatNote(picked.note);
+  const title = picked.kind === "chord" ? picked.name : formatNote(picked.note);
 
   const detail =
     picked.kind === "chord"
       ? chordNotes(picked.root, picked.type).map(formatNote).join(" ")
-      : "Toutes ses positions dans les cinq premières cases.";
+      : keyboard
+        ? "Sa touche, sur chaque octave."
+        : "Toutes ses positions dans les cinq premières cases.";
 
   return (
     <aside className="peek" aria-live="polite">
@@ -48,7 +53,7 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
           <span className="peek__degree">{picked.degree}</span>
         )}
         <span className="peek__instrument">
-          {instrument.name} · {instrument.detail}
+          {instrument.family} · {instrument.variant}
         </span>
         <button
           type="button"
@@ -60,9 +65,19 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         </button>
       </header>
 
-      {boards.length > 0 ? (
-        <div className="peek__boards">
-          {boards.map((shape, index) => (
+      <div className="peek__boards" data-keyboard={keyboard || undefined}>
+        {keyboard ? (
+          <Keyboard
+            notes={
+              picked.kind === "chord"
+                ? chordNotes(picked.root, picked.type)
+                : [picked.note]
+            }
+            root={picked.kind === "chord" ? picked.root : picked.note}
+            label={title}
+          />
+        ) : boards.length > 0 ? (
+          boards.map((shape, index) => (
             <figure key={index} className="peek__board">
               <Fretboard
                 instrument={instrument}
@@ -80,11 +95,14 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
                 </figcaption>
               )}
             </figure>
-          ))}
-        </div>
-      ) : (
-        <p className="peek__empty">Pas de doigté connu pour cet accord.</p>
-      )}
+          ))
+        ) : (
+          <p className="peek__empty">
+            Pas de doigté connu : tous ceux de la base faisaient sonner une note
+            étrangère.
+          </p>
+        )}
+      </div>
 
       <p className="peek__detail">{detail}</p>
     </aside>

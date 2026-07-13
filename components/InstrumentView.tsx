@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 
-import { Fretboard } from "@/components/Fretboard.tsx";
+import { ChordDiagram } from "@/components/ChordDiagram.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { shapesFor } from "@/lib/shapes.ts";
 import {
   CHORD_TYPES,
+  FAMILY_LABELS,
+  chordTypeById,
   diatonicChords,
   formatNote,
   frenchName,
+  type ChordFamily,
   type ChordType,
   type Note,
 } from "@/lib/theory.ts";
@@ -20,6 +23,8 @@ const ROOTS: Note[] = [
   "F#", "G", "Ab", "A", "Bb", "B",
 ];
 
+const FAMILIES = Object.keys(FAMILY_LABELS) as ChordFamily[];
+
 export interface InstrumentViewProps {
   instrument: Instrument;
   /** La tonalité choisie sur le cercle : ses accords passent en tête. */
@@ -28,7 +33,7 @@ export interface InstrumentViewProps {
 
 export function InstrumentView({ instrument, tonic }: InstrumentViewProps) {
   const [typeId, setTypeId] = useState("major");
-  const type = CHORD_TYPES.find((candidate) => candidate.id === typeId)!;
+  const type = chordTypeById(typeId);
   const chords = diatonicChords(tonic);
 
   return (
@@ -59,22 +64,32 @@ export function InstrumentView({ instrument, tonic }: InstrumentViewProps) {
       <section>
         <header className="instrument__header">
           <h2 className="instrument__title">Tous les accords</h2>
+          <p className="instrument__hint">
+            Trente-neuf types, sur les douze fondamentales.
+          </p>
         </header>
 
-        <div className="chips" role="tablist" aria-label="Type d'accord">
-          {CHORD_TYPES.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              role="tab"
-              className="chip"
-              aria-selected={candidate.id === typeId}
-              onClick={() => setTypeId(candidate.id)}
-            >
-              {candidate.label}
-            </button>
-          ))}
-        </div>
+        {/* Trente-neuf types en vrac seraient illisibles : on les range. */}
+        {FAMILIES.map((family) => (
+          <div key={family} className="chips__group">
+            <h3 className="chips__label">{FAMILY_LABELS[family]}</h3>
+            <div className="chips" role="group" aria-label={FAMILY_LABELS[family]}>
+              {CHORD_TYPES.filter((candidate) => candidate.family === family).map(
+                (candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={candidate.id === typeId}
+                    onClick={() => setTypeId(candidate.id)}
+                  >
+                    {candidate.label}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        ))}
 
         <div className="grid">
           {ROOTS.map((root) => (
@@ -104,7 +119,9 @@ function ChordCard({ instrument, root, type, name, degree }: ChordCardProps) {
   const shapes = shapesFor(instrument, root, type);
   const [position, setPosition] = useState(0);
 
-  if (shapes.length === 0) {
+  const keyboard = instrument.kind === "keyboard";
+
+  if (!keyboard && shapes.length === 0) {
     return (
       <article className="card">
         <h3 className="card__name">{name}</h3>
@@ -115,22 +132,24 @@ function ChordCard({ instrument, root, type, name, degree }: ChordCardProps) {
 
   // Une fondamentale ou un type qui change peut faire disparaître la position
   // qu'on regardait : on retombe sur la première plutôt que sur du vide.
-  const index = Math.min(position, shapes.length - 1);
+  const index = Math.min(position, Math.max(shapes.length - 1, 0));
 
   return (
-    <article className="card">
+    <article className="card" data-keyboard={keyboard || undefined}>
       <h3 className="card__name">
         {name}
         {degree && <span className="card__degree">{degree}</span>}
       </h3>
 
-      <Fretboard
+      <ChordDiagram
         instrument={instrument}
-        shape={shapes[index]}
-        label={`${frenchName(root)} ${type.label.toLowerCase()}, position ${index + 1}`}
+        root={root}
+        type={type}
+        shape={keyboard ? undefined : shapes[index]}
+        label={`${frenchName(root)} ${type.label.toLowerCase()}${keyboard ? "" : `, position ${index + 1}`}`}
       />
 
-      {shapes.length > 1 && (
+      {!keyboard && shapes.length > 1 && (
         <div className="card__positions">
           {shapes.map((_, candidate) => (
             <button

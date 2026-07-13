@@ -88,7 +88,13 @@ export default function Home() {
             aria-label="Choisir un instrument"
           >
             <span className="bar__burger" aria-hidden="true" />
-            <span className="bar__instrument">{instrument.name}</span>
+            <span className="bar__instrument">
+              {instrument.family}
+              {/* Trois ukulélés se ressemblent : on dit lequel. */}
+              {instrument.family !== instrument.variant && (
+                <span className="bar__variant">{instrument.variant}</span>
+              )}
+            </span>
           </button>
 
           <div className="bar__end">

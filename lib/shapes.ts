@@ -38,7 +38,15 @@ export function shapesFor(
   root: Note,
   type: ChordType,
 ): Shape[] {
-  const positions = SHAPES[instrument.shapes]?.[pitchClass(root)]?.[type.id];
+  if (!instrument.shapes) return [];
+
+  // Le décalage rattrape les instruments qui sont une transposition exacte d'un
+  // autre : le baryton, cinq demi-tons sous le ukulélé, joue un Do avec le
+  // doigté du Fa. On ne bricole pas la forme — on lit une autre case du tableau.
+  const offset = instrument.shapeOffset ?? 0;
+  const lookup = (((pitchClass(root) + offset) % 12) + 12) % 12;
+
+  const positions = SHAPES[instrument.shapes]?.[lookup]?.[type.id];
   if (!positions) return [];
   return positions.map(describe);
 }

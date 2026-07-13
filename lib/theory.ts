@@ -279,6 +279,8 @@ export interface ChordType {
   label: string;
   /** Ce qu'on accole à la fondamentale : "Am", "G7", "B°". */
   suffix: string;
+  /** Le groupe dans lequel le sélecteur le range. */
+  family: ChordFamily;
   /** Les intervalles depuis la fondamentale, en demi-tons. */
   intervals: number[];
   /**
@@ -300,26 +302,109 @@ export interface ChordType {
  * d'elle-même (les trois triades, puis les quatre accords de septième). Les
  * suivants sont des couleurs qu'aucun degré ne fournit — voir `keysContaining`.
  */
-const THIRDS = [0, 2, 4];
-const SEVENTH = [0, 2, 4, 6];
+/** Les familles du sélecteur : trente-neuf types en vrac seraient illisibles. */
+export type ChordFamily =
+  | "triades"
+  | "septiemes"
+  | "sixtes"
+  | "suspendus"
+  | "enrichis"
+  | "alteres";
 
+export const FAMILY_LABELS: Record<ChordFamily, string> = {
+  triades: "Triades",
+  septiemes: "Septièmes",
+  sixtes: "Sixtes",
+  suspendus: "Suspendus",
+  enrichis: "Enrichis",
+  alteres: "Altérés",
+};
+
+/** Les lettres d'un empilement de tierces : une sur deux. */
+const T3 = [0, 2, 4];
+const T4 = [0, 2, 4, 6];
+const T5 = [0, 2, 4, 6, 1];
+const T6 = [0, 2, 4, 6, 1, 3];
+
+/**
+ * Tous les accords qu'on sait dessiner — trente-neuf types, tous présents dans
+ * la base pour les deux instruments et les douze fondamentales.
+ *
+ * `intervals` donne les demi-tons depuis la fondamentale, `steps` le saut de
+ * lettres. Les deux ensemble donnent la bonne orthographe : un 7♯9 a un ré♯
+ * (une seconde haussée), jamais un mi♭ — même son, autre lettre.
+ */
 export const CHORD_TYPES: ChordType[] = [
-  { id: "major", label: "Majeur", suffix: "", intervals: [0, 4, 7], steps: THIRDS },
-  { id: "minor", label: "Mineur", suffix: "m", intervals: [0, 3, 7], steps: THIRDS },
-  { id: "dim", label: "Diminué", suffix: "°", intervals: [0, 3, 6], steps: THIRDS },
-  { id: "maj7", label: "Majeur 7", suffix: "maj7", intervals: [0, 4, 7, 11], steps: SEVENTH },
-  { id: "min7", label: "Mineur 7", suffix: "m7", intervals: [0, 3, 7, 10], steps: SEVENTH },
-  { id: "dom7", label: "7e de dominante", suffix: "7", intervals: [0, 4, 7, 10], steps: SEVENTH },
-  { id: "halfDim", label: "Mineur 7 ♭5", suffix: "m7♭5", intervals: [0, 3, 6, 10], steps: SEVENTH },
-  { id: "dim7", label: "Diminué 7", suffix: "°7", intervals: [0, 3, 6, 9], steps: SEVENTH },
-  // Les suivants ne sont pas des empilements de tierces : leurs lettres sautent
-  // autrement, et aucun degré d'une gamme majeure ne les produit.
-  { id: "sus2", label: "Sus2", suffix: "sus2", intervals: [0, 2, 7], steps: [0, 1, 4] },
-  { id: "sus4", label: "Sus4", suffix: "sus4", intervals: [0, 5, 7], steps: [0, 3, 4] },
-  { id: "aug", label: "Augmenté", suffix: "+", intervals: [0, 4, 8], steps: THIRDS },
-  // Quatre sons : la sixte s'ajoute à l'accord majeur, elle ne remplace rien.
-  { id: "sixth", label: "Sixte", suffix: "6", intervals: [0, 4, 7, 9], steps: [0, 2, 4, 5] },
+  // Les triades. Les trois premières sont celles des anneaux du cercle.
+  { id: "major", label: "Majeur", suffix: "", family: "triades", intervals: [0, 4, 7], steps: T3 },
+  { id: "minor", label: "Mineur", suffix: "m", family: "triades", intervals: [0, 3, 7], steps: T3 },
+  { id: "dim", label: "Diminué", suffix: "°", family: "triades", intervals: [0, 3, 6], steps: T3 },
+  { id: "aug", label: "Augmenté", suffix: "+", family: "triades", intervals: [0, 4, 8], steps: T3 },
+
+  // Les septièmes. Les quatre premières sont celles d'une tonalité majeure.
+  { id: "maj7", label: "Majeur 7", suffix: "maj7", family: "septiemes", intervals: [0, 4, 7, 11], steps: T4 },
+  { id: "min7", label: "Mineur 7", suffix: "m7", family: "septiemes", intervals: [0, 3, 7, 10], steps: T4 },
+  { id: "dom7", label: "7e de dominante", suffix: "7", family: "septiemes", intervals: [0, 4, 7, 10], steps: T4 },
+  { id: "halfDim", label: "Mineur 7 ♭5", suffix: "m7♭5", family: "septiemes", intervals: [0, 3, 6, 10], steps: T4 },
+  { id: "dim7", label: "Diminué 7", suffix: "°7", family: "septiemes", intervals: [0, 3, 6, 9], steps: T4 },
+  { id: "mmaj7", label: "Mineur majeur 7", suffix: "mMaj7", family: "septiemes", intervals: [0, 3, 7, 11], steps: T4 },
+
+  // Les sixtes : la sixte s'ajoute, elle ne remplace rien.
+  { id: "sixth", label: "Sixte", suffix: "6", family: "sixtes", intervals: [0, 4, 7, 9], steps: [0, 2, 4, 5] },
+  { id: "m6", label: "Mineur 6", suffix: "m6", family: "sixtes", intervals: [0, 3, 7, 9], steps: [0, 2, 4, 5] },
+  { id: "sixNine", label: "Sixte 9", suffix: "6/9", family: "sixtes", intervals: [0, 4, 7, 9, 14], steps: [0, 2, 4, 5, 1] },
+  { id: "m69", label: "Mineur 6/9", suffix: "m6/9", family: "sixtes", intervals: [0, 3, 7, 9, 14], steps: [0, 2, 4, 5, 1] },
+
+  // Les suspendus : la tierce cède la place. Ni majeurs, ni mineurs.
+  { id: "sus2", label: "Sus2", suffix: "sus2", family: "suspendus", intervals: [0, 2, 7], steps: [0, 1, 4] },
+  { id: "sus4", label: "Sus4", suffix: "sus4", family: "suspendus", intervals: [0, 5, 7], steps: [0, 3, 4] },
+  { id: "7sus4", label: "7 sus4", suffix: "7sus4", family: "suspendus", intervals: [0, 5, 7, 10], steps: [0, 3, 4, 6] },
+
+  // Les enrichis : on continue d'empiler des tierces au-delà de la septième.
+  { id: "add9", label: "Add9", suffix: "add9", family: "enrichis", intervals: [0, 4, 7, 14], steps: [0, 2, 4, 1] },
+  { id: "madd9", label: "Mineur add9", suffix: "m(add9)", family: "enrichis", intervals: [0, 3, 7, 14], steps: [0, 2, 4, 1] },
+  { id: "9", label: "9e", suffix: "9", family: "enrichis", intervals: [0, 4, 7, 10, 14], steps: T5 },
+  { id: "m9", label: "Mineur 9", suffix: "m9", family: "enrichis", intervals: [0, 3, 7, 10, 14], steps: T5 },
+  { id: "maj9", label: "Majeur 9", suffix: "maj9", family: "enrichis", intervals: [0, 4, 7, 11, 14], steps: T5 },
+  { id: "mmaj9", label: "Mineur majeur 9", suffix: "mMaj9", family: "enrichis", intervals: [0, 3, 7, 11, 14], steps: T5 },
+  { id: "11", label: "11e", suffix: "11", family: "enrichis", intervals: [0, 4, 7, 10, 14, 17], steps: T6 },
+  { id: "m11", label: "Mineur 11", suffix: "m11", family: "enrichis", intervals: [0, 3, 7, 10, 14, 17], steps: T6 },
+  { id: "maj11", label: "Majeur 11", suffix: "maj11", family: "enrichis", intervals: [0, 4, 7, 11, 14, 17], steps: T6 },
+  { id: "mmaj11", label: "Mineur majeur 11", suffix: "mMaj11", family: "enrichis", intervals: [0, 3, 7, 11, 14, 17], steps: T6 },
+  { id: "13", label: "13e", suffix: "13", family: "enrichis", intervals: [0, 4, 7, 10, 14, 21], steps: [0, 2, 4, 6, 1, 5] },
+  { id: "maj13", label: "Majeur 13", suffix: "maj13", family: "enrichis", intervals: [0, 4, 7, 11, 14, 21], steps: [0, 2, 4, 6, 1, 5] },
+
+  // Les altérés : une note de l'accord est haussée ou baissée. Ce sont les
+  // couleurs du jazz — tendues, instables, jamais au repos.
+  { id: "7b5", label: "7 ♭5", suffix: "7♭5", family: "alteres", intervals: [0, 4, 6, 10], steps: T4 },
+  { id: "aug7", label: "7 ♯5", suffix: "7♯5", family: "alteres", intervals: [0, 4, 8, 10], steps: T4 },
+  { id: "maj7b5", label: "Majeur 7 ♭5", suffix: "maj7♭5", family: "alteres", intervals: [0, 4, 6, 11], steps: T4 },
+  { id: "maj7#5", label: "Majeur 7 ♯5", suffix: "maj7♯5", family: "alteres", intervals: [0, 4, 8, 11], steps: T4 },
+  { id: "mmaj7b5", label: "Mineur majeur 7 ♭5", suffix: "mMaj7♭5", family: "alteres", intervals: [0, 3, 6, 11], steps: T4 },
+  { id: "7b9", label: "7 ♭9", suffix: "7♭9", family: "alteres", intervals: [0, 4, 7, 10, 13], steps: T5 },
+  { id: "7#9", label: "7 ♯9", suffix: "7♯9", family: "alteres", intervals: [0, 4, 7, 10, 15], steps: T5 },
+  { id: "9b5", label: "9 ♭5", suffix: "9♭5", family: "alteres", intervals: [0, 4, 6, 10, 14], steps: T5 },
+  { id: "aug9", label: "9 ♯5", suffix: "9♯5", family: "alteres", intervals: [0, 4, 8, 10, 14], steps: T5 },
+  { id: "9#11", label: "9 ♯11", suffix: "9♯11", family: "alteres", intervals: [0, 4, 7, 10, 14, 18], steps: T6 },
 ];
+
+/**
+ * Les sept accords qu'une tonalité majeure produit d'elle-même — les seuls qui
+ * puissent occuper un degré. Tout le reste est une couleur qu'on pose par-dessus.
+ */
+const DIATONIC_TYPES = new Set([
+  "major",
+  "minor",
+  "dim",
+  "maj7",
+  "min7",
+  "dom7",
+  "halfDim",
+]);
+
+export function isDiatonic(type: ChordType): boolean {
+  return DIATONIC_TYPES.has(type.id);
+}
 
 /**
  * Les notes d'un accord, correctement orthographiées.
@@ -458,6 +543,11 @@ export interface KeyMatch {
  * majeure : la liste revient vide, et c'est la bonne réponse.
  */
 export function keysContaining(root: Note, type: ChordType): KeyMatch[] {
+  // Une gamme majeure ne produit que sept accords. Un sus, un augmenté, un
+  // enrichi n'en sont pas : ils n'occupent aucun degré, et la liste vide est la
+  // bonne réponse — pas un trou dans les données.
+  if (!isDiatonic(type)) return [];
+
   const target = pitchClass(root);
   const wanted = signatureOf(chordPitchClasses(root, type));
   const size: ChordSize = type.intervals.length === 4 ? 4 : 3;

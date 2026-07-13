@@ -2,21 +2,22 @@
 
 import { useState } from "react";
 
+import { ChordDiagram } from "@/components/ChordDiagram.tsx";
 import { DegreeLegend } from "@/components/DegreeLegend.tsx";
 import { FretPeek, type Picked } from "@/components/FretPeek.tsx";
-import { Fretboard } from "@/components/Fretboard.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { progressionsUsing } from "@/lib/progressions.ts";
-import { shapesFor } from "@/lib/shapes.ts";
 import {
   CHORD_TYPES,
   DEGREES,
+  FAMILY_LABELS,
   ROLES,
   chordNotes,
   chordTypeById,
   formatNote,
   frenchName,
   keysContaining,
+  type ChordFamily,
   type KeyMatch,
   type Note,
 } from "@/lib/theory.ts";
@@ -26,22 +27,48 @@ const ROOTS: Note[] = [
   "F#", "G", "Ab", "A", "Bb", "B",
 ];
 
+const FAMILIES = Object.keys(FAMILY_LABELS) as ChordFamily[];
+
 /**
  * Pourquoi certains accords n'ont aucun degré : ils ne sortent d'aucune gamme
  * majeure. Ce n'est pas un trou dans les données — c'est ce qu'ils sont.
+ *
+ * Chaque famille a sa raison ; le message par défaut vaut pour les autres.
  */
 const OUTSIDE: Record<string, string> = {
   sus2:
     "Un sus n’empile pas des tierces : sa tierce est remplacée par la seconde. Il n’est donc ni majeur ni mineur, et n’occupe aucun degré. On s’en sert comme d’une couleur, à la place de l’accord de même fondamentale — un Dsus2 se pose là où un Ré irait.",
   sus4:
     "Un sus n’empile pas des tierces : sa tierce est remplacée par la quarte. Il n’est donc ni majeur ni mineur, et n’occupe aucun degré. Il sert surtout à retarder l’arrivée d’un accord : le sus4 se résout sur l’accord de même fondamentale.",
+  "7sus4":
+    "Comme tous les sus, il n’a pas de tierce, donc pas de degré propre. Il se pose sur le V, dont il retarde la tension : le 7sus4 se résout sur le 7 de même fondamentale.",
   aug:
     "La quinte augmentée n’existe dans aucune gamme majeure. L’accord augmenté est une tension pure, qu’on glisse en passage — souvent pour pousser vers l’accord suivant.",
   sixth:
     "Un accord de sixte a les mêmes notes qu’un m7 bâti sur sa sixte (Ré6 = les notes de Sim7). Il ne porte donc pas de degré propre : c’est une couleur qu’on pose sur le I ou le IV.",
   dim7:
     "Le diminué 7 empile quatre tierces mineures : il est parfaitement symétrique, donc il n’appartient à aucune tonalité. C’est un accord de passage, ou un remplaçant du V.",
+  mmaj7:
+    "Sa septième majeure ne sort d’aucune gamme majeure — elle vient du mineur harmonique. C’est le i d’une tonalité mineure, pas un degré du majeur.",
 };
+
+/** Ce qu'on dit des enrichis et des altérés, qui ne sont pas des degrés mais des couleurs. */
+const OUTSIDE_BY_FAMILY: Record<string, string> = {
+  enrichis:
+    "Un enrichissement n’est pas un degré : c’est une couleur qu’on pose sur un degré existant. Cherche l’accord de base sous le même nom — un Dm9 se joue là où un Dm irait, en plus riche.",
+  alteres:
+    "Un accord altéré a une de ses notes haussée ou baissée : elle sort donc de la gamme, par construction. Ce sont les tensions du jazz. On les pose presque toujours sur le V, juste avant qu’il ne se résolve.",
+  sixtes:
+    "Une sixte s’ajoute à un accord existant sans en changer le degré. Cherche l’accord de base sous le même nom.",
+};
+
+function explainOutside(type: (typeof CHORD_TYPES)[number]): string {
+  return (
+    OUTSIDE[type.id] ??
+    OUTSIDE_BY_FAMILY[type.family] ??
+    "Cet accord ne sort d’aucune gamme majeure : il n’occupe donc aucun degré."
+  );
+}
 
 export interface ChordFinderProps {
   instrument: Instrument;
@@ -65,7 +92,6 @@ export function ChordFinder({
 }: ChordFinderProps) {
   const type = chordTypeById(typeId);
   const matches = keysContaining(root, type);
-  const shapes = shapesFor(instrument, root, type);
   const name = formatNote(root) + type.suffix;
 
   return (
@@ -90,19 +116,27 @@ export function ChordFinder({
             </button>
           ))}
         </div>
-        <div className="chips" role="group" aria-label="Type d’accord">
-          {CHORD_TYPES.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              className="chip"
-              aria-pressed={candidate.id === typeId}
-              onClick={() => onPick(root, candidate.id)}
-            >
-              {candidate.label}
-            </button>
-          ))}
-        </div>
+
+        {FAMILIES.map((family) => (
+          <div key={family} className="chips__group">
+            <h3 className="chips__label">{FAMILY_LABELS[family]}</h3>
+            <div className="chips" role="group" aria-label={FAMILY_LABELS[family]}>
+              {CHORD_TYPES.filter((candidate) => candidate.family === family).map(
+                (candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={candidate.id === typeId}
+                    onClick={() => onPick(root, candidate.id)}
+                  >
+                    {candidate.label}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="found">
@@ -113,13 +147,12 @@ export function ChordFinder({
               {chordNotes(root, type).map(formatNote).join("  ")}
             </p>
           </div>
-          {shapes.length > 0 && (
-            <Fretboard
-              instrument={instrument}
-              shape={shapes[0]}
-              label={`${frenchName(root)} ${type.label.toLowerCase()}`}
-            />
-          )}
+          <ChordDiagram
+            instrument={instrument}
+            root={root}
+            type={type}
+            label={`${frenchName(root)} ${type.label.toLowerCase()}`}
+          />
         </div>
       </section>
 
@@ -142,7 +175,7 @@ export function ChordFinder({
       ) : (
         <section className="orphan">
           <h3 className="finder__heading">{name} n’a pas de degré</h3>
-          <p className="orphan__why">{OUTSIDE[type.id]}</p>
+          <p className="orphan__why">{explainOutside(type)}</p>
         </section>
       )}
 
