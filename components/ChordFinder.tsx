@@ -12,7 +12,7 @@ import {
   DEGREES,
   FAMILY_LABELS,
   ROLES,
-  chordNotes,
+  chordDegrees,
   chordTypeById,
   formatNote,
   frenchName,
@@ -141,12 +141,7 @@ export function ChordFinder({
 
       <section className="found">
         <div className="found__head">
-          <div>
-            <h3 className="found__name">{name}</h3>
-            <p className="found__notes">
-              {chordNotes(root, type).map(formatNote).join("  ")}
-            </p>
-          </div>
+          <h3 className="found__name">{name}</h3>
           <ChordDiagram
             instrument={instrument}
             root={root}
@@ -154,6 +149,22 @@ export function ChordFinder({
             label={`${frenchName(root)} ${type.label.toLowerCase()}`}
           />
         </div>
+
+        {/* Le rôle de chaque note : c'est la quinte diminuée qui fait le
+            diminué, et la septième mineure qui fait la dominante. */}
+        <ol className="roles">
+          {chordDegrees(root, type).map((degree) => (
+            <li
+              key={degree.figure}
+              className="role"
+              data-root={degree.figure === "1" || undefined}
+            >
+              <span className="role__note">{formatNote(degree.note)}</span>
+              <span className="role__figure">{degree.figure}</span>
+              <span className="role__name">{degree.role}</span>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {matches.length > 0 ? (

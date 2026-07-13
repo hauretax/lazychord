@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   CHORD_TYPES,
   CIRCLE,
+  MODES,
+  chordDegrees,
   chordNotes,
   chordTypeById,
   circleIndexOf,
@@ -14,7 +16,12 @@ import {
   keySignature,
   keysContaining,
   majorScale,
+  modeById,
+  modeDegrees,
+  modeFormula,
+  modeScale,
   noteFromFifths,
+  parentKeyOf,
   pitchClass,
   signatureLetters,
 } from "./theory.ts";
@@ -317,6 +324,118 @@ test("un accord a autant de lettres que de notes", () => {
       type.intervals.length,
       `${type.label} : ${type.steps.length} lettres pour ${type.intervals.length} notes`,
     );
+  }
+});
+
+test("un mode, ce sont les mêmes notes vues d'ailleurs", () => {
+  // Mi dorien, ce n'est pas une gamme de plus : ce sont les notes de ré majeur,
+  // centrées sur mi. Même armure, même cran du cercle.
+  const dorien = modeScale("D", modeById("dorien"));
+  assert.deepEqual(dorien, ["E", "F#", "G", "A", "B", "C#", "D"]);
+
+  const majeur = majorScale("D");
+  assert.deepEqual(
+    [...dorien].sort(),
+    [...majeur].sort(),
+    "le mode et sa tonalité doivent avoir exactement les mêmes notes",
+  );
+});
+
+test("les sept modes se lisent à leurs degrés", () => {
+  const degres = (id: string) => modeDegrees(modeScale("C", modeById(id)));
+
+  assert.deepEqual(degres("ionien"), ["1", "2", "3", "4", "5", "6", "7"]);
+  assert.deepEqual(degres("dorien"), ["1", "2", "♭3", "4", "5", "6", "♭7"]);
+  assert.deepEqual(degres("phrygien"), ["1", "♭2", "♭3", "4", "5", "♭6", "♭7"]);
+  // La quarte augmentée du lydien : c'est elle qui le fait flotter.
+  assert.deepEqual(degres("lydien"), ["1", "2", "3", "♯4", "5", "6", "7"]);
+  assert.deepEqual(degres("mixolydien"), ["1", "2", "3", "4", "5", "6", "♭7"]);
+  assert.deepEqual(degres("eolien"), ["1", "2", "♭3", "4", "5", "♭6", "♭7"]);
+  assert.deepEqual(degres("locrien"), ["1", "♭2", "♭3", "4", "♭5", "♭6", "♭7"]);
+});
+
+test("la formule d'une gamme", () => {
+  assert.deepEqual(
+    modeFormula(modeScale("C", modeById("ionien"))),
+    ["T", "T", "½", "T", "T", "T", "½"],
+  );
+  assert.deepEqual(
+    modeFormula(modeScale("C", modeById("dorien"))),
+    ["T", "½", "T", "T", "T", "½", "T"],
+  );
+});
+
+test("on retrouve la tonalité dont un mode est issu", () => {
+  // Mi dorien vient de ré majeur : le 2e degré de ré majeur est un mi.
+  assert.deepEqual(parentKeyOf("E", modeById("dorien")), { index: 2, key: "D" });
+  assert.deepEqual(parentKeyOf("C", modeById("ionien")), { index: 0, key: "C" });
+  // Le lydien se pose sur le IV : sol lydien vient donc de ré majeur.
+  assert.deepEqual(parentKeyOf("G", modeById("lydien")), { index: 2, key: "D" });
+  // Et l'orthographe suit la demande : un Sol♭ lydien vient de Ré♭ majeur.
+  assert.deepEqual(parentKeyOf("Gb", modeById("lydien")), { index: 7, key: "Db" });
+});
+
+test("un mode retrouvé retombe sur sa tonique", () => {
+  for (const mode of MODES) {
+    for (const position of CIRCLE) {
+      const tonique = modeScale(position.major, mode)[0];
+      const { key } = parentKeyOf(tonique, mode);
+      assert.equal(
+        modeScale(key, mode)[0],
+        tonique,
+        `${tonique} ${mode.name} ne retombe pas sur lui-même`,
+      );
+    }
+  }
+});
+
+test("le rôle de chaque note d'un accord", () => {
+  const figures = (root: string, id: string) =>
+    chordDegrees(root, chordTypeById(id)).map((degree) => degree.figure);
+  const roles = (root: string, id: string) =>
+    chordDegrees(root, chordTypeById(id)).map((degree) => degree.role);
+
+  assert.deepEqual(figures("C", "major"), ["1", "3", "5"]);
+  assert.deepEqual(figures("C", "minor"), ["1", "♭3", "5"]);
+  // C'est la quinte diminuée qui sépare un diminué d'un mineur : leurs deux
+  // premières notes sont pourtant identiques.
+  assert.deepEqual(figures("C", "dim"), ["1", "♭3", "♭5"]);
+  assert.deepEqual(figures("C", "aug"), ["1", "3", "♯5"]);
+  assert.deepEqual(figures("D", "maj7"), ["1", "3", "5", "7"]);
+  assert.deepEqual(figures("G", "dom7"), ["1", "3", "5", "♭7"]);
+  assert.deepEqual(figures("B", "halfDim"), ["1", "♭3", "♭5", "♭7"]);
+  // Au-delà de l'octave, la seconde devient une neuvième.
+  assert.deepEqual(figures("C", "9"), ["1", "3", "5", "♭7", "9"]);
+  assert.deepEqual(figures("C", "7#9"), ["1", "3", "5", "♭7", "♯9"]);
+  assert.deepEqual(figures("C", "13"), ["1", "3", "5", "♭7", "9", "13"]);
+  assert.deepEqual(figures("C", "sus4"), ["1", "4", "5"]);
+  assert.deepEqual(figures("C", "sixth"), ["1", "3", "5", "6"]);
+
+  assert.deepEqual(roles("C", "dim"), [
+    "fondamentale",
+    "tierce mineure",
+    "quinte diminuée",
+  ]);
+  assert.deepEqual(roles("G", "dom7"), [
+    "fondamentale",
+    "tierce majeure",
+    "quinte juste",
+    "septième mineure",
+  ]);
+});
+
+test("chaque note d'un accord a un rôle nommé", () => {
+  for (const type of CHORD_TYPES) {
+    for (const root of ["C", "F#", "Bb", "E"]) {
+      const degrees = chordDegrees(root, type);
+      assert.equal(degrees.length, type.intervals.length, `${root}${type.suffix}`);
+      for (const degree of degrees) {
+        assert.ok(
+          degree.role && !degree.role.includes("undefined"),
+          `${root}${type.suffix} : rôle manquant pour ${degree.note} (${degree.figure})`,
+        );
+      }
+    }
   }
 });
 

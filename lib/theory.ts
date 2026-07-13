@@ -514,6 +514,246 @@ export function chordPitchClasses(root: Note, type: ChordType): number[] {
   return type.intervals.map((interval) => mod(base + interval, 12));
 }
 
+export interface Mode {
+  id: string;
+  name: string;
+  /** Le degré de la gamme majeure sur lequel il se pose. 0 = ionien. */
+  degree: number;
+  /** Ce qu'il sonne. */
+  what: string;
+  /**
+   * La note qui grince, quand il y en a une : son rang dans la gamme (0-6).
+   *
+   * Ce n'est pas une note interdite — c'est une note qui, tenue sur l'accord,
+   * frotte contre lui. On la traverse, on ne s'y pose pas.
+   */
+  avoid?: number;
+  avoidWhy?: string;
+}
+
+/**
+ * Les sept modes du majeur.
+ *
+ * Ce ne sont pas sept gammes : c'est **une** gamme, jouée depuis sept endroits.
+ * Mi dorien, ce sont les notes de ré majeur centrées sur mi — même armure, même
+ * cran du cercle. Seul le centre de gravité bouge, et avec lui toute la couleur.
+ */
+export const MODES: Mode[] = [
+  {
+    id: "ionien",
+    name: "Ionien",
+    degree: 0,
+    what: "Le majeur lui-même. Lumineux, au repos — c'est la maison.",
+    avoid: 3,
+    avoidWhy:
+      "la quarte est à un demi-ton de la tierce majeure : tenue, elle grince contre elle",
+  },
+  {
+    id: "dorien",
+    name: "Dorien",
+    degree: 1,
+    what:
+      "Mineur, mais sa sixte reste majeure : mélancolique sans être triste. Le mode du jazz modal et du funk.",
+  },
+  {
+    id: "phrygien",
+    name: "Phrygien",
+    degree: 2,
+    what:
+      "Mineur sombre. Sa seconde mineure, collée à la tonique, lui donne sa couleur espagnole.",
+    avoid: 1,
+    avoidWhy:
+      "la seconde mineure est à un demi-ton de la tonique : c'est sa couleur, mais elle ne se tient pas",
+  },
+  {
+    id: "lydien",
+    name: "Lydien",
+    degree: 3,
+    what:
+      "Majeur, avec une quarte augmentée. Flottant, suspendu — et aucune note n'y grince. C'est pour ça qu'on l'aime.",
+  },
+  {
+    id: "mixolydien",
+    name: "Mixolydien",
+    degree: 4,
+    what:
+      "Majeur, mais sa septième est mineure : il ne se repose jamais tout à fait. Le mode du blues et du rock.",
+    avoid: 3,
+    avoidWhy: "la quarte frotte contre la tierce majeure, comme en ionien",
+  },
+  {
+    id: "eolien",
+    name: "Éolien",
+    degree: 5,
+    what: "Le mineur naturel. Le mode triste par excellence.",
+    avoid: 5,
+    avoidWhy: "la sixte mineure est à un demi-ton de la quinte : elle assombrit tout",
+  },
+  {
+    id: "locrien",
+    name: "Locrien",
+    degree: 6,
+    what:
+      "Sa quinte est diminuée : rien n'y tient debout. On ne s'y installe pas, on le traverse.",
+    avoid: 1,
+    avoidWhy: "la seconde mineure est collée à une tonique déjà bancale",
+  },
+];
+
+export function modeById(id: string): Mode {
+  const mode = MODES.find((candidate) => candidate.id === id);
+  if (!mode) throw new Error(`Mode inconnu : "${id}"`);
+  return mode;
+}
+
+/** Les intervalles de la gamme majeure, en demi-tons — la règle qu'on compare. */
+const MAJOR_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
+
+/**
+ * Les sept notes d'un mode : la gamme de la tonalité, tournée pour commencer sur
+ * le degré du mode. Ce sont exactement les mêmes notes.
+ */
+export function modeScale(key: Note, mode: Mode): Note[] {
+  const scale = majorScale(key);
+  return Array.from(
+    { length: 7 },
+    (_, index) => scale[(mode.degree + index) % 7],
+  );
+}
+
+/**
+ * Le chiffrage des degrés d'un mode : `1 2 ♭3 4 5 6 ♭7` pour le dorien.
+ *
+ * Rien n'est écrit en dur : on compare chaque note à ce qu'elle serait dans un
+ * majeur, et on note l'écart. C'est ce qui rend le mode lisible d'un coup d'œil
+ * — le ♭3 du dorien saute aux yeux, et c'est lui qui le rend mineur.
+ */
+export function modeDegrees(scale: Note[]): string[] {
+  const tonic = pitchClass(scale[0]);
+  return scale.map((note, index) => {
+    const heard = mod(pitchClass(note) - tonic, 12);
+    const shift = heard - MAJOR_INTERVALS[index];
+    const sign = shift === 0 ? "" : shift > 0 ? "♯".repeat(shift) : "♭".repeat(-shift);
+    return sign + (index + 1);
+  });
+}
+
+/** Le rôle d'une note dans son accord. */
+export interface ChordDegree {
+  note: Note;
+  /** Le chiffrage court : `1`, `♭3`, `♭5`, `7`, `♯9`… */
+  figure: string;
+  /** Le rôle en clair : « tierce mineure », « quinte diminuée ». */
+  role: string;
+}
+
+const DEGREE_NAMES: Record<number, string> = {
+  1: "fondamentale",
+  2: "seconde",
+  3: "tierce",
+  4: "quarte",
+  5: "quinte",
+  6: "sixte",
+  7: "septième",
+  9: "neuvième",
+  11: "onzième",
+  13: "treizième",
+};
+
+/** La quarte et la quinte ne sont ni majeures ni mineures : elles sont justes. */
+const PERFECT = new Set([1, 4, 5, 11]);
+
+/**
+ * Ce que chaque note fait dans l'accord.
+ *
+ * Même mécanique que pour les modes : on compare l'intervalle à ce qu'il serait
+ * dans un majeur, et l'écart nomme la note. C'est ce qui distingue un `♭5` d'un
+ * `5` — et donc un accord diminué d'un accord mineur, alors que leurs deux
+ * premières notes sont identiques.
+ *
+ * Au-delà de l'octave, la seconde devient la neuvième, la quarte l'onzième, la
+ * sixte la treizième : c'est la même note, mais empilée par-dessus la septième.
+ */
+export function chordDegrees(root: Note, type: ChordType): ChordDegree[] {
+  const notes = chordNotes(root, type);
+  const base = pitchClass(root);
+
+  return notes.map((note, index) => {
+    const step = type.steps[index];
+    const interval = type.intervals[index];
+
+    // Ce qui dépasse l'octave est un enrichissement : la 2 devient 9, la 4 → 11.
+    const degree = interval > 12 ? step + 8 : step + 1;
+
+    const heard = mod(pitchClass(note) - base, 12);
+    const shift = heard - MAJOR_INTERVALS[step];
+
+    const figure =
+      (shift === 0 ? "" : shift > 0 ? "♯".repeat(shift) : "♭".repeat(-shift)) +
+      degree;
+
+    const quality =
+      degree === 1
+        ? ""
+        : shift === 0
+          ? PERFECT.has(degree)
+            ? " juste"
+            : " majeure"
+          : shift < 0
+            ? PERFECT.has(degree)
+              ? " diminuée"
+              : " mineure"
+            : " augmentée";
+
+    return { note, figure, role: DEGREE_NAMES[degree] + quality };
+  });
+}
+
+/** La formule d'une gamme : `T T ½ T T T ½` pour le majeur. */
+export function modeFormula(scale: Note[]): string[] {
+  return scale.map((note, index) => {
+    const next = scale[(index + 1) % 7];
+    const step = mod(pitchClass(next) - pitchClass(note), 12);
+    return step === 2 ? "T" : step === 1 ? "½" : `${step / 2}T`;
+  });
+}
+
+/**
+ * La tonalité dont ce mode est issu.
+ *
+ * On cherche celle qui, sur le degré du mode, produit exactement la note voulue.
+ * Mi dorien vient de ré majeur, parce que le 2e degré de ré majeur est un mi. Et
+ * l'orthographe suit : qui demande un Sol♭ lydien obtient Ré♭ majeur, pas Do♯.
+ */
+export function parentKeyOf(
+  tonic: Note,
+  mode: Mode,
+): { index: number; key: Note } {
+  const target = pitchClass(tonic);
+  const { letter } = parseNote(tonic);
+
+  let fallback: { index: number; key: Note } | undefined;
+
+  for (const position of CIRCLE) {
+    const spellings = [position.major, position.enharmonic?.major].filter(
+      (candidate): candidate is Note => candidate !== undefined,
+    );
+
+    for (const key of spellings) {
+      const found = modeScale(key, mode)[0];
+      if (pitchClass(found) !== target) continue;
+
+      const candidate = { index: position.index, key };
+      // La bonne orthographe est celle qui écrit la tonique avec sa lettre.
+      if (parseNote(found).letter === letter) return candidate;
+      fallback ??= candidate;
+    }
+  }
+
+  if (!fallback) throw new Error(`Mode introuvable : ${tonic} ${mode.name}`);
+  return fallback;
+}
+
 export interface KeyMatch {
   /** Le cran du cercle, pour pouvoir y aller directement. */
   index: number;

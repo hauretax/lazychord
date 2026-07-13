@@ -8,14 +8,16 @@ import { InstallButton } from "@/components/InstallButton.tsx";
 import { InstrumentDrawer } from "@/components/InstrumentDrawer.tsx";
 import { InstrumentView } from "@/components/InstrumentView.tsx";
 import { ScaleStrip } from "@/components/ScaleStrip.tsx";
+import { ScaleView } from "@/components/ScaleView.tsx";
 import { track, trackView } from "@/lib/analytics.ts";
 import { DEFAULT_INSTRUMENT, instrumentById } from "@/lib/instruments.ts";
-import { CIRCLE } from "@/lib/theory.ts";
+import { CIRCLE, modeById } from "@/lib/theory.ts";
 
-type View = "circle" | "instrument" | "chord";
+type View = "circle" | "scale" | "instrument" | "chord";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "circle", label: "Cercle" },
+  { id: "scale", label: "Gamme" },
   { id: "instrument", label: "Instrument" },
   { id: "chord", label: "Accord" },
 ];
@@ -25,7 +27,17 @@ export default function Home() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [instrumentId, setInstrumentId] = useState(DEFAULT_INSTRUMENT.id);
 
+  /*
+   * Le cœur de l'app : une seule gamme courante, que tous les onglets partagent.
+   *
+   * Elle tient en deux nombres — la tonalité (les sept notes, choisies sur le
+   * cercle) et le mode (où l'on pose son pied dedans). Mi dorien n'est pas une
+   * gamme de plus : ce sont les notes de ré majeur, centrées sur mi. Un seul
+   * état, donc, et aucun onglet ne redemande jamais ce qu'un autre sait déjà.
+   */
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [modeId, setModeId] = useState("ionien");
+
   // Les trois crans du bas du cercle s'écrivent de deux façons (F♯ ou G♭…).
   // On retient le choix par cran, pour qu'il survive à un aller-retour.
   const [useEnharmonic, setUseEnharmonic] = useState<Record<number, boolean>>({});
@@ -34,6 +46,7 @@ export default function Home() {
   // revenir est le trajet normal, et il ne doit rien faire oublier.
   const [chord, setChord] = useState({ root: "D", typeId: "maj7" });
 
+  const mode = modeById(modeId);
   const instrument = instrumentById(instrumentId);
   const position = CIRCLE[selectedIndex];
   const flipped = Boolean(useEnharmonic[selectedIndex]);
@@ -67,6 +80,18 @@ export default function Home() {
   const chooseInstrument = useCallback((id: string) => {
     setInstrumentId(id);
     track("instrument", { instrument: id });
+  }, []);
+
+  /**
+   * Choisir la tonique d'un mode déplace la tonalité sur le cercle : demander
+   * mi dorien, c'est demander ré majeur, centré sur mi. La roue le montre.
+   */
+  const chooseTonic = useCallback((index: number, key: string) => {
+    setUseEnharmonic((current) => ({
+      ...current,
+      [index]: CIRCLE[index].enharmonic?.major === key,
+    }));
+    setSelectedIndex(index);
   }, []);
 
   return (
@@ -138,10 +163,25 @@ export default function Home() {
               <ScaleStrip
                 tonic={spelling.major}
                 instrument={instrument}
+                mode={mode}
                 enharmonic={alternative}
                 onToggleEnharmonic={toggleEnharmonic}
+                onOpenScale={() => setView("scale")}
               />
             </>
+          )}
+
+          {view === "scale" && (
+            <ScaleView
+              instrument={instrument}
+              keyTonic={spelling.major}
+              mode={mode}
+              onChangeMode={(id) => {
+                setModeId(id);
+                track("mode", { mode: id });
+              }}
+              onChangeTonic={chooseTonic}
+            />
           )}
 
           {view === "instrument" && (

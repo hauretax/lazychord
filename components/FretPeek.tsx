@@ -5,6 +5,7 @@ import { Keyboard } from "@/components/Keyboard.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { noteOnFretboard, shapesFor } from "@/lib/shapes.ts";
 import {
+  chordDegrees,
   chordNotes,
   formatNote,
   frenchName,
@@ -38,12 +39,11 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
 
   const title = picked.kind === "chord" ? picked.name : formatNote(picked.note);
 
-  const detail =
-    picked.kind === "chord"
-      ? chordNotes(picked.root, picked.type).map(formatNote).join(" ")
-      : keyboard
-        ? "Sa touche, sur chaque octave."
-        : "Toutes ses positions dans les cinq premières cases.";
+  // Le rôle de chaque note : c'est la quinte diminuée qui fait le diminué, et la
+  // septième mineure qui fait la dominante. Deux accords peuvent partager leurs
+  // premières notes et n'avoir rien à voir.
+  const roles =
+    picked.kind === "chord" ? chordDegrees(picked.root, picked.type) : null;
 
   return (
     <aside className="peek" aria-live="polite">
@@ -104,7 +104,28 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         )}
       </div>
 
-      <p className="peek__detail">{detail}</p>
+      {roles ? (
+        <ol className="roles">
+          {roles.map((degree) => (
+            <li
+              key={degree.figure}
+              className="role"
+              data-root={degree.figure === "1" || undefined}
+              title={degree.role}
+            >
+              <span className="role__note">{formatNote(degree.note)}</span>
+              <span className="role__figure">{degree.figure}</span>
+              <span className="role__name">{degree.role}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="peek__detail">
+          {keyboard
+            ? "Sa touche, sur chaque octave."
+            : "Toutes ses positions dans les cinq premières cases."}
+        </p>
+      )}
     </aside>
   );
 }

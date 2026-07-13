@@ -11,8 +11,10 @@ import {
   formatNote,
   keySignature,
   majorScale,
+  modeScale,
   signatureLetters,
   type ChordSize,
+  type Mode,
   type Note,
 } from "@/lib/theory.ts";
 
@@ -20,16 +22,21 @@ export interface ScaleStripProps {
   tonic: Note;
   /** L'instrument choisi dans le tiroir : c'est lui qui dessine l'aperçu. */
   instrument: Instrument;
+  /** Le mode courant — la même gamme, mais où pose-t-on le pied ? */
+  mode: Mode;
   /** L'autre orthographe de la tonique, si le cran en a une. */
   enharmonic?: Note;
   onToggleEnharmonic: () => void;
+  onOpenScale: () => void;
 }
 
 export function ScaleStrip({
   tonic,
   instrument,
+  mode,
   enharmonic,
   onToggleEnharmonic,
+  onOpenScale,
 }: ScaleStripProps) {
   const [size, setSize] = useState<ChordSize>(3);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -65,6 +72,15 @@ export function ScaleStrip({
           </button>
         )}
       </header>
+
+      {/* Le mode courant, rappelé ici : les onglets partagent une seule gamme,
+          et le cercle doit dire où l'on se tient dedans. */}
+      {mode.degree !== 0 && (
+        <button type="button" className="strip__mode" onClick={onOpenScale}>
+          Centré sur <strong>{formatNote(modeScale(tonic, mode)[0])}</strong> —{" "}
+          {mode.name.toLowerCase()} →
+        </button>
+      )}
 
       <h3 className="strip__label">Notes jouables</h3>
       <ol className="strip__row strip__row--notes">
