@@ -23,13 +23,29 @@ declare global {
   }
 }
 
-function umami() {
-  return typeof window === "undefined" ? undefined : window.umami;
+/**
+ * Le garde-fou : **la mesure ne doit jamais faire tomber ce qu'elle mesure.**
+ *
+ * Ces appels partent depuis des gestionnaires d'événements et des effets React.
+ * Si la base de données se suspend, si le script se charge à moitié, si un
+ * bloqueur de publicité l'ampute — bref, à la moindre exception, l'erreur
+ * remonterait dans l'app et pourrait la casser. Un compteur d'audience n'est pas
+ * une raison d'empêcher quelqu'un de jouer un accord.
+ *
+ * On avale donc tout, en silence.
+ */
+function send(call: (umami: NonNullable<Window["umami"]>) => void): void {
+  if (typeof window === "undefined" || !window.umami) return;
+  try {
+    call(window.umami);
+  } catch {
+    // Tant pis pour la statistique. L'app, elle, continue.
+  }
 }
 
 /** Un événement : « il a changé d'instrument », « il a installé l'app ». */
 export function track(event: string, data?: Payload): void {
-  umami()?.track(event, data);
+  send((umami) => umami.track(event, data));
 }
 
 /**
@@ -39,7 +55,7 @@ export function track(event: string, data?: Payload): void {
  * passé sur chacune.
  */
 export function trackView(path: string, title: string): void {
-  umami()?.track((props) => ({ ...props, url: path, title }));
+  send((umami) => umami.track((props) => ({ ...props, url: path, title })));
 }
 
 /** L'app est-elle lancée depuis l'icône installée, ou depuis le navigateur ? */
