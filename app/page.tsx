@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ChordFinder } from "@/components/ChordFinder.tsx";
 import { CircleOfFifths } from "@/components/CircleOfFifths.tsx";
+import { InstallButton } from "@/components/InstallButton.tsx";
 import { InstrumentDrawer } from "@/components/InstrumentDrawer.tsx";
 import { InstrumentView } from "@/components/InstrumentView.tsx";
 import { ScaleStrip } from "@/components/ScaleStrip.tsx";
+import { track, trackView } from "@/lib/analytics.ts";
 import { DEFAULT_INSTRUMENT, instrumentById } from "@/lib/instruments.ts";
 import { CIRCLE } from "@/lib/theory.ts";
 
@@ -54,12 +56,25 @@ export default function Home() {
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
+  // Chaque vue est déclarée comme une page : l'app n'en a qu'une seule, sans
+  // quoi la mesure verrait une visite et ne dirait rien de ce qu'on y fait.
+  // C'est ce qui donne l'enchaînement des vues et le temps passé sur chacune.
+  useEffect(() => {
+    const { label } = VIEWS.find((candidate) => candidate.id === view)!;
+    trackView(`/${view}`, label);
+  }, [view]);
+
+  const chooseInstrument = useCallback((id: string) => {
+    setInstrumentId(id);
+    track("instrument", { instrument: id });
+  }, []);
+
   return (
     <>
       <InstrumentDrawer
         open={drawerOpen}
         selected={instrument}
-        onSelect={setInstrumentId}
+        onSelect={chooseInstrument}
         onClose={closeDrawer}
       />
 
@@ -76,19 +91,23 @@ export default function Home() {
             <span className="bar__instrument">{instrument.name}</span>
           </button>
 
-          <div className="switch" role="tablist" aria-label="Vue">
-            {VIEWS.map((candidate) => (
-              <button
-                key={candidate.id}
-                type="button"
-                role="tab"
-                className="switch__option"
-                aria-selected={view === candidate.id}
-                onClick={() => setView(candidate.id)}
-              >
-                {candidate.label}
-              </button>
-            ))}
+          <div className="bar__end">
+            <InstallButton />
+
+            <div className="switch" role="tablist" aria-label="Vue">
+              {VIEWS.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  type="button"
+                  role="tab"
+                  className="switch__option"
+                  aria-selected={view === candidate.id}
+                  onClick={() => setView(candidate.id)}
+                >
+                  {candidate.label}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
 

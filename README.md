@@ -114,6 +114,44 @@ trois sons, sans sa quinte, dont la quatrième note sortait en « la double
 dièse ». `diatonicChords` (qui orthographie par l'armure) et `chordNotes` (qui
 orthographie par les lettres) doivent toujours aboutir au même endroit.
 
+## Mise en production et mesure d'audience
+
+`next build` produit un `out/` statique : n'importe quel hébergeur le sert tel
+quel. Sur **Vercel**, il suffit d'importer le dépôt — chaque push redéploie.
+
+La mesure passe par **Umami**, auto-hébergé : pas de cookie, pas d'identifiant
+persistant, pas de traçage d'un site à l'autre. C'est ce qui dispense de bandeau
+de consentement — Google Analytics, lui, l'impose, et la CNIL a déjà sanctionné
+son usage en France.
+
+**Sans les deux variables d'environnement, rien n'est chargé et aucune requête
+n'est envoyée.** L'app tourne en local et en test sans rien mesurer.
+
+| Variable | Exemple |
+|---|---|
+| `NEXT_PUBLIC_UMAMI_SRC` | `https://mon-umami.vercel.app/script.js` |
+| `NEXT_PUBLIC_UMAMI_ID` | l'identifiant du site, donné par Umami |
+
+### Ce qui est mesuré
+
+L'app n'a **qu'une seule page**. Un compteur de pages vues dirait donc « une
+visite » et rien de plus. Chaque vue est donc déclarée comme une page à part
+entière (`/circle`, `/instrument`, `/chord`) : c'est ce qui donne l'enchaînement
+des vues et le **temps passé sur chacune**.
+
+- `session` — `standalone` ou `browser` : l'app est-elle lancée depuis l'icône
+  installée, ou depuis le navigateur ? C'est la mesure qui dit si la PWA sert
+  vraiment une fois installée.
+- `instrument` — le passage d'un instrument à l'autre.
+- `pwa` — `proposable`, `cliquee`, `acceptee`, `refusee`, `installee`. On
+  intercepte la bannière du navigateur pour la proposer nous-mêmes : c'est la
+  seule façon de savoir si l'installation est **acceptée ou refusée** — le
+  navigateur ne le dit pas quand il s'en charge seul. `installee` reste écouté
+  à part, car l'installation peut aussi passer par son menu.
+
+Les sources de trafic, les pays et les appareils viennent d'Umami sans rien
+faire.
+
 ## La suite
 
 Le son (écouter les accords), la bascule majeur ↔ mineur, les modes.

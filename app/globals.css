@@ -237,6 +237,34 @@ body {
     linear-gradient(var(--accent), var(--accent)) bottom / 100% 1.5px no-repeat;
 }
 
+.bar__end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* N'apparaît que si le navigateur juge l'app installable. */
+.bar__install {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.7rem;
+  white-space: nowrap;
+  transition: background 150ms ease;
+}
+
+.bar__install:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 .switch {
   display: flex;
   background: var(--sector);
@@ -270,7 +298,7 @@ body {
    ensemble. On garde les onglets — c'est la navigation — et on laisse tomber le
    nom : le bouton reste annoncé « Choisir un instrument », et le tiroir le
    redit. */
-@media (max-width: 380px) {
+@media (max-width: 460px) {
   .bar {
     gap: 0.5rem;
     padding-inline: 0.75rem;
@@ -282,6 +310,16 @@ body {
 
   .bar__menu {
     padding: 0.4rem 0.6rem;
+  }
+
+  /* Le bouton d'installation se réduit à sa flèche : les trois onglets sont la
+     navigation, ils passent avant. */
+  .bar__install-label {
+    display: none;
+  }
+
+  .bar__install {
+    padding: 0.35rem 0.5rem;
   }
 
   .switch__option {

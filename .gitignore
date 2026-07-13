@@ -4,3 +4,7 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
+
+# Les variables locales : le modèle est dans .env.example
+.env
+.env.local
