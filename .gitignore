@@ -8,3 +8,5 @@ next-env.d.ts
 # Les variables locales : le modèle est dans .env.example
 .env
 .env.local
+.vercel
+!.env.example  # le modèle, lui, reste au dépôt
