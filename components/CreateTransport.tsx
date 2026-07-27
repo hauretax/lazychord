@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { playChord, playPitches, stopAll, unlock } from "@/lib/audio.ts";
+import {
+  playChord,
+  playPitches,
+  resetChaining,
+  stopAll,
+  timbreOf,
+  unlock,
+} from "@/lib/audio.ts";
 import {
   BARS,
   DIVISIONS,
@@ -13,7 +20,7 @@ import {
   type Composition,
   type SoundEvent,
 } from "@/lib/composition.ts";
-import type { Instrument } from "@/lib/instruments.ts";
+import { instrumentById, type Instrument } from "@/lib/instruments.ts";
 import { chordTypeById } from "@/lib/theory.ts";
 
 /**
@@ -144,6 +151,10 @@ export function useTransport(
     // Le geste de l'utilisateur est la seule occasion où un navigateur mobile
     // accepte de réveiller le son. Elle ne se représentera pas.
     unlock();
+    // Le premier accord ne s'enchaîne avec rien : sans cette remise à zéro, sa
+    // position dépendrait de ce qu'on a écouté avant, et le même morceau ne
+    // repartirait jamais deux fois pareil.
+    resetChaining();
     setPlaying((current) => !current);
   }, []);
 
@@ -176,8 +187,18 @@ function sound(
       });
       return;
     }
+    /*
+     * La ligne décide de son instrument, et donc de son timbre — c'est ce qui
+     * fait entendre un arrangement plutôt qu'une seule voix démultipliée. Sans
+     * instrument choisi, elle suit celui qu'on regarde.
+     */
+    const voice = event.instrumentId
+      ? instrumentById(event.instrumentId)
+      : instrument;
+
     playPitches([event.midi], {
       delay,
+      timbre: timbreOf(voice),
       // Une croche à 90 est courte : sans plancher, elle ne s'entendrait pas.
       duration: Math.max(0.22, event.beats * perBeat * 0.95),
       gain: event.gain,

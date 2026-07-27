@@ -954,3 +954,58 @@
     transition: none;
   }
 }
+
+/* ------------------------------------ Sortir du navigateur : projet et MIDI */
+
+/*
+ * Deux formats côte à côte, et il faut que la différence soit lue avant qu'on
+ * clique : l'un garde tout, l'autre emporte les notes et laisse les paroles.
+ * D'où l'explication au-dessus des boutons, et non un libellé d'infobulle que
+ * personne ne survole sur un téléphone.
+ */
+.create__files {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.create__filestitle {
+  margin: 0 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.create__fileshint {
+  margin: 0 0 0.7rem;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.create__filerow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.create__filerow .create__toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Le compte rendu de l'import : c'est là qu'on apprend ce qui s'est perdu. */
+.create__notice {
+  margin: 0.7rem 0 0;
+  max-width: 62ch;
+  padding: 0.55rem 0.75rem;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}

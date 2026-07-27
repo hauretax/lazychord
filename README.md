@@ -16,7 +16,9 @@ téléphone. Cinq vues, qu'on échange en haut à droite :
   six autres accords de chacune, et les progressions où il a un rôle.
 - **Créer** — l'atelier. On pose un accord, l'app dit **où aller et pourquoi**,
   on empile ce qu'on choisit en une grille à temps, on écrit des paroles et une
-  ou plusieurs lignes de mélodie par-dessus, et on écoute.
+  ou plusieurs lignes de mélodie par-dessus, et on écoute. Chaque ligne choisit
+  **son instrument** : le thème au saxophone pendant que la basse est à la
+  guitare. Tout s'enregistre en fichier de projet, et s'exporte en MIDI.
 
 Deux boutons dans la barre, à côté des onglets : **le son** (tout se joue, et
 tout se coupe d'un geste) et **l'accordeur**.
@@ -142,23 +144,67 @@ La transposition passe par l'**index de quinte**, jamais par les demi-tons : un
 ré♭ réel s'écrit si♭ et non la♯. C'est la même mécanique que le reste de la
 théorie, et c'est ce qui fait tomber juste les orthographes pénibles.
 
-### Le son — `lib/audio.ts`
+### Le son — `lib/synth.ts`, `lib/voicing.ts`, `lib/audio.ts`
 
-Aucune dépendance, aucun échantillon : une banque de sons donnerait un plus beau
-timbre mais coûterait des mégaoctets, inacceptable pour une app qui doit
-s'installer et tourner hors-ligne. Une `PeriodicWave` de douze partiels porte
-donc tout le spectre dans **un seul** oscillateur par note — sinon six cordes en
-réclameraient soixante-douze.
+Aucune dépendance, aucun échantillon : une banque de sons coûterait des
+mégaoctets, inacceptable pour une app qui doit s'installer et tourner
+hors-ligne. Reste la troisième voie : **simuler la corde**.
 
-Tout sort par un bus commun et un limiteur : c'est le seul endroit d'où l'on
-puisse tenir le niveau quand deux accords se chevauchent. Le volume par note
-suit `1/√n` et non `1/n` — des voix indépendantes s'additionnent en *puissance*,
-pas en amplitude, et un accord de six cordes doit rester aussi présent qu'une
-note seule.
+`lib/synth.ts` applique Karplus–Strong. On remplit une ligne à retard de la
+longueur d'un aller-retour de l'onde, on l'excite d'un bruit — le coup d'ongle —
+et on la reboucle à travers un léger passe-bas. Chaque tour, l'onde perd un peu
+de ses aigus : c'est le mouvement « brillant à l'attaque, rond à la fin »
+qu'aucun filtre fixe ne reproduit. On ne décrit pas un spectre, on décrit une
+corde, et le spectre tombe juste tout seul. Coût : une multiplication et deux
+additions par échantillon.
 
-`playChord` choisit le voicing lui-même, parce que c'est lui qui fait qu'un
-accord sonne *comme il se joue* : sur un manche, le vrai doigté, gratté corde
-après corde ; au clavier, les notes plaquées ; sur un vent, l'arpège.
+Le fichier est **pur, sans DOM**, et c'est ce qui permet de le vérifier : les
+tests rendent une note et la repassent au détecteur de hauteur de l'accordeur.
+Un synthétiseur faux sonne comme un synthétiseur juste tant qu'on ne mesure pas.
+Trois défauts ont été trouvés ainsi, tous inaudibles à l'oreille nue :
+
+- une **composante continue** dans l'excitation, que la boucle ne sait pas
+  éliminer et qui rendait certaines notes inanalysables ;
+- le **retard du filtre de boucle**, non compensé : la voix frappée sonnait
+  quinze centièmes de demi-ton trop bas ;
+- le filtre appliqué **une fois par tour de boucle**, donc bien plus souvent par
+  seconde dans l'aigu : le haut du clavier s'éteignait avant d'avoir sonné,
+  parfaitement juste et parfaitement inaudible.
+
+Trois gestes, et non sept instruments : ce qu'on **pince**, ce qu'on **frappe**
+(plus sombre, plus long, avec un second chœur désaccordé — c'est lui qui fait le
+corps d'un piano), ce qu'on **souffle** (une colonne d'air ne s'éteint pas : la
+seule voix montée en nœuds vivants, avec anche, formant et vibrato retardé).
+
+**`lib/voicing.ts` — enchaîner.** Le timbre n'est qu'une moitié : l'app prenait
+toujours la première position venue, et un Do puis un Sol sautaient d'un bout du
+manche à l'autre. On retient désormais la position qui **bouge le moins** depuis
+la précédente — notes communes gardées, le reste au plus près. Mesuré sur
+`I–V/ii–ii–V–I` : 6,4 → 5,1 demi-tons de déplacement moyen à la guitare, et
+**15,3 → 2,8 au piano**, qui repartait de sa fondamentale à chaque accord. Le
+balayage alterne aussi de sens, comme une main.
+
+Tout sort par un bus commun et un limiteur, seul endroit d'où tenir le niveau
+quand deux accords se chevauchent. Le volume par note suit `1/√n` et non `1/n` :
+des voix indépendantes s'additionnent en *puissance*, pas en amplitude.
+
+### Sortir du navigateur — `lib/project-file.ts`, `lib/midi.ts`
+
+Deux formats, et la différence est dite à l'écran avant qu'on clique :
+
+- le **fichier de projet** (JSON) garde tout — paroles, repères, degrés,
+  tonalité, instrument de chaque ligne — et se recharge à l'identique ;
+- le **MIDI** est un passeport pour aller ailleurs. Il ne sait dire ni les
+  paroles, ni les chiffrages, ni la tonalité. Il est écrit à la main, sans
+  dépendance, et **relu par ses propres tests** : un fichier MIDI mal formé
+  s'ouvre parfois quand même, les logiciels étant indulgents, et rien à l'écran
+  ne dirait qu'on a produit un octet de travers.
+
+L'import MIDI ne devine pas : rien dans le format ne distingue un accompagnement
+d'une mélodie. Une ligne par piste, la voix supérieure d'un accord plaqué, et
+l'app **annonce ce qu'elle a dû approcher ou écarter** — la grille est en degrés
+d'une gamme, à une note par case, et une mélodie venue d'ailleurs n'y rentre pas
+sans y laisser quelque chose.
 
 ### Hors-ligne — `public/sw.js`
 
@@ -166,8 +212,18 @@ Un service worker écrit à la main, sans dépendance. Les fichiers de
 `/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
 les navigations passent par le réseau d'abord et retombent sur le cache.
 
-**Après un déploiement**, incrémente `CACHE` (`harmonia-v3` → `harmonia-v4`)
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v4` → `harmonia-v5`)
 pour purger l'ancien cache des visiteurs.
+
+**En développement, il ment.** Les fichiers de `/_next/static/` ne portent un
+hachage qu'en production ; en `next dev`, leurs noms sont stables, et le cache
+sert donc éternellement l'ancien code. Une modification qui « ne s'applique
+pas » vient presque toujours de là. Pour s'en défaire, dans la console :
+
+```js
+navigator.serviceWorker.getRegistrations().then((r) => r.forEach((w) => w.unregister()));
+caches.keys().then((k) => k.forEach((n) => caches.delete(n)));
+```
 
 ## Les tests
 

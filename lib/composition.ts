@@ -19,6 +19,7 @@
  *    d'accord disparu ne doivent jamais faire tomber la vue. Au pire, on perd
  *    l'accord fautif — jamais la chanson.
  */
+import { INSTRUMENTS } from "./instruments.ts";
 import {
   chordTypeById,
   fifthsIndex,
@@ -99,6 +100,16 @@ export interface Lane {
   id: string;
   /** « thème », « basse », « contrechant » — c'est l'utilisateur qui le dit. */
   name: string;
+  /**
+   * L'instrument qui joue cette ligne, ou rien pour suivre celui de l'app.
+   *
+   * C'est ce qui fait passer la grille de « une mélodie » à « un arrangement » :
+   * le thème au saxophone pendant que la basse est à la guitare. Laisser le
+   * champ vide n'est pas un oubli mais un choix — la ligne suit alors
+   * l'instrument qu'on est en train de regarder, ce qu'on veut tant qu'on
+   * n'écrit qu'à une voix.
+   */
+  instrumentId?: string;
   /** Le registre, en octaves autour du médian. */
   octave: number;
   /** Le volume, de 0 à 1. */
@@ -359,7 +370,15 @@ export type SoundEvent =
       root: Note;
       typeId: string;
     }
-  | { kind: "note"; beat: number; beats: number; midi: number; gain: number };
+  | {
+      kind: "note";
+      beat: number;
+      beats: number;
+      midi: number;
+      gain: number;
+      /** L'instrument de la ligne, quand elle en impose un. */
+      instrumentId?: string;
+    };
 
 /**
  * La partition à jouer, remise à plat.
@@ -400,6 +419,7 @@ export function eventsOf(composition: Composition): SoundEvent[] {
         beats: 1 / cells,
         midi: rowPitch(key, note.row, note.shift, lane.octave),
         gain: lane.gain,
+        instrumentId: lane.instrumentId,
       });
     }
   }
@@ -468,12 +488,27 @@ function parseLane(raw: unknown): Lane[] {
     {
       id: nextId("ligne"),
       name: asText(raw.name) || "Ligne",
+      // Un instrument disparu depuis la sauvegarde ne fait pas tomber la ligne :
+      // elle repasse simplement sur l'instrument courant.
+      instrumentId: knownInstrument(asText(raw.instrument)),
       octave: clamp(Math.round(asNumber(raw.octave, 0)), -1, 1),
       gain: clamp(asNumber(raw.gain, 0.7), 0, 1),
       muted: raw.muted === true,
       notes: asArray(raw.notes).flatMap(parseNote),
     },
   ];
+}
+
+/**
+ * Un identifiant d'instrument, s'il désigne encore quelque chose.
+ *
+ * Une composition sauvegardée survit aux versions de l'app : l'instrument
+ * qu'elle nomme peut avoir disparu ou changé de nom. On ne garde donc que ce
+ * qu'on sait jouer, et la ligne retombe sur l'instrument courant — perdre un
+ * timbre est un moindre mal, perdre la mélodie serait impardonnable.
+ */
+function knownInstrument(id: string): string | undefined {
+  return INSTRUMENTS.some((candidate) => candidate.id === id) ? id : undefined;
 }
 
 function parseNote(raw: unknown): MelodyNote[] {
@@ -510,6 +545,7 @@ export function toStored(composition: Composition): unknown {
     })),
     lanes: composition.lanes.map((lane) => ({
       name: lane.name,
+      instrument: lane.instrumentId,
       octave: lane.octave,
       gain: lane.gain,
       muted: lane.muted,

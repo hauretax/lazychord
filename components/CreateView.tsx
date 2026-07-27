@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ChangeEvent,
+} from "react";
 
 import { ChordDiagram } from "@/components/ChordDiagram.tsx";
 import { CreateDirections } from "@/components/CreateDirections.tsx";
@@ -32,7 +39,14 @@ import {
   type TextKind,
 } from "@/lib/composition.ts";
 import { placeIn } from "@/lib/create.ts";
+import { download, readBytes, readText } from "@/lib/files.ts";
 import type { Instrument } from "@/lib/instruments.ts";
+import { lanesFromMidi, parseMidi, toMidi } from "@/lib/midi.ts";
+import {
+  fileName,
+  parseProjectFile,
+  toProjectFile,
+} from "@/lib/project-file.ts";
 import {
   ROLES,
   chordTypeById,
@@ -169,6 +183,114 @@ export function CreateView({
       return;
     }
     setPending(token);
+  };
+
+  /* --------------------------------------------------------- Les fichiers */
+
+  // Le message dit ce qui s'est passé, y compris — et surtout — ce qui s'est
+  // perdu en chemin. Un import silencieux qui écarte la moitié des notes est
+  // pire qu'un import refusé.
+  const [notice, setNotice] = useState<string | null>(null);
+  const projectInput = useRef<HTMLInputElement>(null);
+  const midiInput = useRef<HTMLInputElement>(null);
+
+  const say = (message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(null), 8000);
+  };
+
+  const saveProject = () => {
+    const written = download(
+      fileName(composition.name || UNTITLED, "json"),
+      toProjectFile([composition]),
+      "application/json",
+    );
+    say(
+      written
+        ? "Projet enregistré. Ce fichier garde tout et se recharge à l’identique."
+        : "Le téléchargement a été refusé par le navigateur.",
+    );
+    track("creer", { geste: "projet-export" });
+  };
+
+  const openProject = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // On vide le champ tout de suite : sans ça, rouvrir deux fois le même
+    // fichier ne déclencherait rien la seconde fois.
+    event.target.value = "";
+    if (!file) return;
+
+    const text = await readText(file);
+    const parsed = text ? parseProjectFile(text) : null;
+    if (!parsed) {
+      say("Ce fichier n’est pas un projet Harmonia lisible.");
+      return;
+    }
+
+    // Les compositions ouvertes s'ajoutent aux siennes, elles ne les
+    // remplacent pas : ouvrir un fichier ne doit jamais effacer un travail.
+    setItems((current) => [...parsed.compositions, ...current]);
+    setCurrentId(parsed.compositions[0].id);
+    say(
+      parsed.skipped > 0
+        ? `${parsed.compositions.length} composition(s) ouverte(s), ${parsed.skipped} illisible(s) et laissée(s) de côté.`
+        : `${parsed.compositions.length} composition(s) ouverte(s).`,
+    );
+    track("creer", { geste: "projet-import" });
+  };
+
+  const saveMidi = () => {
+    const written = download(
+      fileName(composition.name || UNTITLED, "mid"),
+      toMidi(composition, instrument),
+      "audio/midi",
+    );
+    say(
+      written
+        ? "MIDI exporté. Les paroles et les degrés n’y sont pas : garde aussi le projet."
+        : "Le téléchargement a été refusé par le navigateur.",
+    );
+    track("creer", { geste: "midi-export" });
+  };
+
+  const importMidi = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const bytes = await readBytes(file);
+    const parsed = bytes ? parseMidi(bytes) : null;
+    if (!parsed) {
+      say("Ce fichier MIDI n’a pas pu être lu.");
+      return;
+    }
+
+    const read = lanesFromMidi(parsed, composition.key, composition.division);
+    if (read.lanes.length === 0) {
+      say("Aucune note à importer dans ce fichier.");
+      return;
+    }
+
+    update((current) => ({
+      ...current,
+      tempo: read.tempo,
+      lanes: [...current.lanes, ...read.lanes],
+    }));
+    setShowMelody(true);
+
+    // On dit ce qu'on a abîmé. La grille est en degrés d'une gamme, à une note
+    // par case : une mélodie venue d'ailleurs n'y rentre pas sans y laisser
+    // quelque chose, et l'utilisateur doit savoir quoi avant de bâtir dessus.
+    const losses = [
+      read.approximated > 0 ? `${read.approximated} approchée(s)` : null,
+      read.dropped > 0 ? `${read.dropped} écartée(s)` : null,
+    ].filter(Boolean);
+
+    say(
+      `${read.lanes.length} ligne(s) importée(s) à ${read.tempo} bpm` +
+        (losses.length > 0 ? ` — ${losses.join(", ")}.` : "."),
+    );
+    track("creer", { geste: "midi-import" });
   };
 
   const steps = composition.steps;
@@ -782,6 +904,82 @@ export function CreateView({
         >
           Nouvelle composition
         </button>
+
+        {/*
+          Sortir du navigateur. Le fichier de projet est la vraie sauvegarde —
+          il garde tout et se recharge à l'identique ; le MIDI est un
+          passeport pour aller ailleurs, et il perd la moitié en route. Les
+          deux sont là, et l'app dit lequel fait quoi plutôt que de laisser
+          l'utilisateur le découvrir en perdant ses paroles.
+        */}
+        <div className="create__files">
+          <h4 className="create__filestitle">Garder hors du navigateur</h4>
+          <p className="create__fileshint">
+            Le fichier de projet garde tout — paroles, degrés, instruments — et
+            se recharge à l’identique. Le MIDI s’ouvre dans n’importe quel
+            logiciel de musique, mais n’emporte que les notes.
+          </p>
+
+          <div className="create__filerow">
+            <button
+              type="button"
+              className="create__toggle"
+              onClick={saveProject}
+            >
+              Enregistrer le projet
+            </button>
+            <button
+              type="button"
+              className="create__toggle"
+              onClick={() => projectInput.current?.click()}
+            >
+              Ouvrir un projet
+            </button>
+            <button
+              type="button"
+              className="create__toggle"
+              onClick={saveMidi}
+              disabled={composition.steps.length === 0}
+            >
+              Exporter en MIDI
+            </button>
+            <button
+              type="button"
+              className="create__toggle"
+              onClick={() => midiInput.current?.click()}
+            >
+              Importer un MIDI
+            </button>
+          </div>
+
+          {notice && (
+            <p className="create__notice" role="status">
+              {notice}
+            </p>
+          )}
+
+          {/* Les champs de fichier sont laids et intraduisibles : on les cache
+              et on les déclenche depuis de vrais boutons. Ils restent des
+              champs, donc atteignables au clavier par les boutons ci-dessus. */}
+          <input
+            ref={projectInput}
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={openProject}
+          />
+          <input
+            ref={midiInput}
+            type="file"
+            accept="audio/midi,.mid,.midi"
+            className="sr-only"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={importMidi}
+          />
+        </div>
       </details>
     </div>
   );

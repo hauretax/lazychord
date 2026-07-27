@@ -13,6 +13,7 @@ import {
   type Composition,
   type Lane,
 } from "@/lib/composition.ts";
+import { INSTRUMENTS } from "@/lib/instruments.ts";
 import {
   chordPitchClasses,
   chordTypeById,
@@ -100,6 +101,32 @@ export function CreateMelody({
           autoComplete="off"
           onChange={(event) => onLane({ ...lane, name: event.target.value })}
         />
+
+        {/* L'instrument de la ligne : c'est lui qui fait un arrangement plutôt
+            qu'une mélodie. « Suivre » garde le comportement d'avant, où la
+            ligne sonne comme l'instrument qu'on regarde. */}
+        <label className="create__lanefield">
+          <span className="sr-only">Instrument de la ligne {lane.name}</span>
+          <select
+            className="create__select"
+            value={lane.instrumentId ?? ""}
+            onChange={(event) =>
+              onLane({
+                ...lane,
+                instrumentId: event.target.value || undefined,
+              })
+            }
+          >
+            <option value="">Suivre</option>
+            {INSTRUMENTS.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.family === candidate.variant
+                  ? candidate.family
+                  : `${candidate.family} ${candidate.variant}`}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="create__lanefield">
           <span className="sr-only">Registre de la ligne</span>

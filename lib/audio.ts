@@ -25,13 +25,38 @@
  */
 import type { Instrument } from "./instruments.ts";
 import { MUTED, shapesFor } from "./shapes.ts";
+import { STRING_VOICES, pluckSamples, type Timbre } from "./synth.ts";
+import { inversions, nearestVoicing } from "./voicing.ts";
 import { pitch, pitchClass, type ChordType, type Note } from "./theory.ts";
 
 /** Le la du diapason, en numéro MIDI et en hertz. */
 export const A4_PITCH = 69;
 export const A4_HZ = 440;
 
+export type { Timbre };
+
+/**
+ * Le geste que l'instrument demande.
+ *
+ * Trois gestes, et non sept instruments : c'est le geste qui décide du son, pas
+ * le nom sur l'étui. Une corde qu'on **pince** part fort et s'éteint ; une corde
+ * qu'on **frappe** s'éteint plus lentement et plus sombre, le marteau n'ayant
+ * pas l'ongle pour brillance ; une colonne d'air qu'on **souffle** ne s'éteint
+ * pas du tout — elle tient tant qu'il y a du souffle, et c'est la différence
+ * qui s'entend le plus nettement.
+ *
+ * Sans cette distinction, donner un instrument à chaque ligne de mélodie
+ * n'aurait rien changé au son : trois lignes auraient sonné comme une seule.
+ */
+export function timbreOf(instrument: Instrument): Timbre {
+  if (instrument.kind === "keyboard") return "frappe";
+  if (instrument.kind === "wind") return "souffle";
+  return "pince";
+}
+
 export interface PlayOptions {
+  /** Le geste qui produit le son. Par défaut, une corde pincée. */
+  timbre?: Timbre;
   /** Durée d'une note, en secondes. */
   duration?: number;
   /**
@@ -116,7 +141,13 @@ export function playPitches(
     const running = engine();
     if (!running || muted || pitches.length === 0) return;
 
-    const { duration = 2.2, strum = 0, gain = 1, delay = 0 } = options;
+    const {
+      duration = 2.2,
+      strum = 0,
+      gain = 1,
+      delay = 0,
+      timbre = "pince",
+    } = options;
 
     // Un court temps d'avance : programmer une note exactement à `currentTime`
     // revient à en rogner l'attaque, le temps que le graphe se monte.
@@ -129,8 +160,19 @@ export function playPitches(
     // dépasse malgré tout, le limiteur du bus s'en charge.
     const peak = (gain * VOICE_LEVEL) / Math.sqrt(pitches.length);
 
+    /*
+     * Un balayage négatif est un coup vers le haut : il part de la corde la
+     * plus aiguë. On inverse donc l'ordre d'attaque plutôt que le signe du
+     * décalage — décaler négativement programmerait les premières notes avant
+     * l'instant de départ, c'est-à-dire dans le passé, où elles seraient
+     * jouées toutes ensemble.
+     */
+    const gap = Math.abs(strum);
+    const last = pitches.length - 1;
+
     pitches.forEach((midi, index) => {
-      voice(running, midi, start + index * strum, duration, peak, index);
+      const rank = strum < 0 ? last - index : index;
+      voice(running, midi, start + rank * gap, duration, peak, index, timbre);
     });
   } catch {
     // Le silence vaut mieux qu'une exception remontée dans React.
@@ -163,30 +205,73 @@ export function playChord(
   options: PlayOptions = {},
 ): void {
   try {
+    const timbre = timbreOf(instrument);
+
     if (instrument.kind === "wind") {
-      playArpeggio(chordPitches(root, type), options);
+      playArpeggio(chordPitches(root, type), { timbre, ...options });
       return;
     }
 
-    const [shape] =
-      instrument.kind === "fretted" ? shapesFor(instrument, root, type) : [];
+    const chosen = chordVoicing(instrument, root, type, lastChord);
+    lastChord = chosen;
 
-    if (shape) {
-      playPitches(shapePitches(instrument, shape.frets), {
-        strum: STRUM,
-        ...options,
-      });
-      return;
-    }
-
-    // Un manche privé de doigté reste un manche : l'oreille attend le balayage.
-    playPitches(chordPitches(root, type), {
-      strum: instrument.kind === "fretted" ? STRUM : 0,
+    playPitches(chosen, {
+      timbre,
+      /*
+       * Le balayage change de sens à chaque accord. Une main ne gratte pas
+       * deux fois de suite vers le bas dans une progression jouée au tempo, et
+       * cette alternance est ce qui distingue un instrument d'un séquenceur —
+       * elle s'entend bien avant qu'on sache la nommer.
+       */
+      strum: instrument.kind === "fretted" ? (downstroke ? STRUM : -STRUM) : 0,
       ...options,
     });
+    downstroke = !downstroke;
   } catch {
     // Une fondamentale mal orthographiée ne doit pas faire tomber la vue.
   }
+}
+
+/**
+ * Où poser l'accord, sachant d'où l'on vient.
+ *
+ * C'est ici que se joue l'enchaînement, et c'est du calcul pur : le même choix
+ * sert à jouer la grille et à l'exporter en MIDI, qui doit sonner pareil chez
+ * l'autre logiciel. Un manche propose ses vrais doigtés ; un clavier, qui n'en
+ * a aucun d'imposé, propose ses renversements.
+ *
+ * Quatre accords sur 936 n'ont aucun doigté valide — la base ment parfois, et
+ * `npm run shapes` écarte ce qui sonne faux. On retombe alors sur les notes de
+ * la théorie : l'accord existe, même si personne ne sait où poser les doigts.
+ */
+export function chordVoicing(
+  instrument: Instrument,
+  root: Note,
+  type: ChordType,
+  previous: number[] | null = null,
+): number[] {
+  const candidates =
+    instrument.kind === "fretted"
+      ? shapesFor(instrument, root, type).map((shape) =>
+          shapePitches(instrument, shape.frets),
+        )
+      : inversions(chordPitches(root, type));
+
+  const usable =
+    candidates.length > 0 ? candidates : [chordPitches(root, type)];
+  return nearestVoicing(usable, previous);
+}
+
+/**
+ * Repartir de zéro : le prochain accord ne s'enchaînera avec rien.
+ *
+ * À appeler quand la lecture démarre, sinon la première position d'un morceau
+ * dépendrait de ce qu'on a écouté juste avant — et le même morceau ne sonnerait
+ * pas deux fois pareil.
+ */
+export function resetChaining(): void {
+  lastChord = null;
+  downstroke = true;
 }
 
 /**
@@ -231,7 +316,7 @@ export function startTone(midi: number, gain = 0.5): () => void {
     // La même corde que partout ailleurs, mais sans le moindre désaccord : une
     // référence d'accordage doit tomber pile, et ses harmoniques riches sont ce
     // qui fait entendre les battements quand l'instrument est à côté.
-    oscillator.setPeriodicWave(running.wave);
+    oscillator.setPeriodicWave(running.reed);
     oscillator.frequency.value = frequency(midi);
 
     // Un son tenu n'a pas de décroissance pour manger ses aigus : sans ce
@@ -302,16 +387,33 @@ const VOICE_LEVEL = 0.5;
 /** Le temps que met une corde à atteindre son maximum : un pincement, pas un souffle. */
 const ATTACK = 0.005;
 
+/**
+ * Combien de cordes rendues on garde sous la main.
+ *
+ * Une note de trois secondes en 48 kHz pèse un demi-mégaoctet : garder les
+ * quatre-vingt-huit touches coûterait quarante mégaoctets à un téléphone. Trente-
+ * deux couvrent largement une grille qui tourne en boucle, où ce sont toujours
+ * les mêmes hauteurs qui reviennent.
+ */
+const BUFFER_CACHE = 32;
+
 let muted = readMuted();
 let current: Engine | null = null;
-const sounding = new Set<OscillatorNode>();
+const sounding = new Set<AudioScheduledSourceNode>();
+
+/** La position du dernier accord joué : le prochain s'y accrochera. */
+let lastChord: number[] | null = null;
+/** Le sens du prochain balayage. Une main alterne. */
+let downstroke = true;
 
 interface Engine {
   ctx: AudioContext;
   /** Le bus commun : tout y entre, rien ne va directement à la destination. */
   output: AudioNode;
-  /** Le timbre, calculé une fois pour toutes. */
-  wave: PeriodicWave;
+  /** Le spectre de l'anche, calculé une fois pour toutes. */
+  reed: PeriodicWave;
+  /** Les cordes déjà rendues, par timbre et par hauteur. */
+  buffers: Map<string, AudioBuffer>;
 }
 
 function readMuted(): boolean {
@@ -388,99 +490,189 @@ function build(): Engine | null {
     });
   }
 
-  return { ctx, output, wave: pluckedWave(ctx) };
+  return { ctx, output, reed: reedWave(ctx), buffers: new Map() };
 }
 
 /**
- * Le timbre d'une corde pincée, en un seul oscillateur.
+ * Le spectre d'une anche, pour la voix soufflée et pour le diapason.
  *
- * Une onde nue (triangle, scie) bipe : il lui manque la répartition des
- * partiels qui fait reconnaître un instrument. On pourrait empiler un
- * oscillateur par harmonique — six cordes en feraient soixante. Une
- * `PeriodicWave` fait le même travail dans un seul nœud : on lui décrit le
- * spectre une fois, elle le rejoue à toutes les hauteurs.
- *
- * Le spectre est celui d'une corde qu'on pince : l'amplitude du partiel `n`
- * décroît en `1/n^1.5` — un peu plus brillant que le `1/n²` du modèle idéal,
- * parce qu'on attaque à l'ongle et non avec un doigt mou — et le point de
- * pincement annule les partiels qui y ont un nœud. Pincer au quart de la corde
- * éteint donc le 4e, le 8e… ; c'est ce creux régulier, plus que la brillance,
- * qui donne à l'oreille l'impression d'une corde plutôt que d'un synthétiseur.
+ * Une anche battante ferme et rouvre le bec : elle produit donc une onde
+ * proche du carré, riche en partiels impairs. C'est ce déséquilibre entre
+ * pairs et impairs qui fait qu'on entend « un vent » et non « une corde »,
+ * avant même l'enveloppe.
  */
-function pluckedWave(ctx: AudioContext): PeriodicWave {
-  const PARTIALS = 12;
-  const PLUCK = 0.25;
-
-  // L'indice 0 est la composante continue : elle ne s'entend pas, elle décale.
+function reedWave(ctx: AudioContext): PeriodicWave {
+  const PARTIALS = 16;
   const real = new Float32Array(PARTIALS + 1);
   const imag = new Float32Array(PARTIALS + 1);
 
   for (let n = 1; n <= PARTIALS; n++) {
-    imag[n] = Math.sin(n * Math.PI * PLUCK) / n ** 1.5;
+    // Les impairs dominent, les pairs restent présents : un saxophone est
+    // conique, il n'éteint pas ses partiels pairs comme le fait la clarinette.
+    const odd = n % 2 === 1;
+    imag[n] = (odd ? 1 : 0.45) / n ** 1.15;
   }
 
   return ctx.createPeriodicWave(real, imag);
 }
 
 /**
- * Une corde qu'on pince : trois nœuds, pas un de plus.
+ * Une note : une corde simulée, ou une colonne d'air.
  *
- * L'oscillateur porte tous les partiels d'un coup, le filtre les mange à mesure
- * que le son s'éteint, l'enveloppe fait le reste. Six cordes coûtent donc
- * dix-huit nœuds, que le navigateur libère seul à la fin de la note.
+ * Les deux gestes ne se fabriquent pas du tout pareil, et c'est normal. Une
+ * corde est **rendue d'avance** — l'algorithme de Karplus–Strong produit ses
+ * échantillons plus vite que le temps réel, et le résultat se joue comme un
+ * échantillon, en un seul nœud. Un souffle, lui, n'a pas de fin prévisible et
+ * ne s'éteint pas tout seul : il se monte en nœuds vivants, avec une vraie
+ * tenue entre l'attaque et le relâchement.
  */
 function voice(
-  { ctx, output, wave }: Engine,
+  running: Engine,
   midi: number,
   start: number,
   duration: number,
   peak: number,
   index: number,
+  timbre: Timbre,
+): void {
+  if (timbre === "souffle") {
+    blown(running, midi, start, duration, peak);
+    return;
+  }
+  plucked(running, midi, start, duration, peak, index, timbre);
+}
+
+/**
+ * Une corde, rendue puis jouée.
+ *
+ * Le rendu coûte une poignée de millisecondes ; le cache évite de le refaire à
+ * chaque tour de boucle, où ce sont sans cesse les mêmes hauteurs. Il est borné
+ * — une note de trois secondes en 48 kHz pèse un demi-mégaoctet, et garder les
+ * quatre-vingt-huit touches en mémoire sur un téléphone n'aurait pas de sens.
+ */
+function plucked(
+  { ctx, output, buffers }: Engine,
+  midi: number,
+  start: number,
+  duration: number,
+  peak: number,
+  index: number,
+  timbre: "pince" | "frappe",
+): void {
+  const key = `${timbre}:${midi}`;
+  let buffer = buffers.get(key);
+
+  if (!buffer) {
+    const samples = pluckSamples(
+      // Le léger désaccord se fabrique ici, dans la corde elle-même, et non
+      // sur un `detune` de lecture : c'est la corde qui est mal accordée.
+      frequency(midi) * 2 ** (detuneOf(midi, index) / 1200),
+      ctx.sampleRate,
+      STRING_VOICES[timbre],
+      midi * 2654435761,
+    );
+    buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+    buffer.copyToChannel(samples, 0);
+
+    // Le cache est borné : au-delà, on jette la plus ancienne entrée. Une Map
+    // conserve l'ordre d'insertion, la première clé est donc la plus vieille.
+    if (buffers.size >= BUFFER_CACHE) {
+      const oldest = buffers.keys().next().value;
+      if (oldest !== undefined) buffers.delete(oldest);
+    }
+    buffers.set(key, buffer);
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  /*
+   * L'enveloppe ne façonne plus le son — la corde s'en charge toute seule. Elle
+   * ne sert plus qu'à deux choses : poser le niveau, et **étouffer** la note
+   * quand la suivante arrive. C'est le geste de la main qui se pose sur les
+   * cordes, et sans lui une grille jouée en boucle finirait en bouillie, chaque
+   * accord continuant de sonner sous les trois suivants.
+   */
+  const level = Math.max(peak, 0.0001);
+  const damp = Math.min(0.14, duration * 0.25);
+
+  const envelope = ctx.createGain();
+  envelope.gain.setValueAtTime(level, start);
+  envelope.gain.setValueAtTime(level, start + duration - damp);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+  source.connect(envelope).connect(output);
+  source.start(start);
+  source.stop(start + duration + 0.02);
+
+  sounding.add(source);
+  source.onended = () => sounding.delete(source);
+}
+
+/**
+ * Une colonne d'air : elle tient, elle ne s'éteint pas.
+ *
+ * C'est là toute la différence avec une corde, et elle s'entend immédiatement.
+ * L'enveloppe a donc une vraie tenue, et l'attaque est plus lente — un souffle
+ * met le temps d'une consonne à s'établir, là où un ongle claque en cinq
+ * millisecondes.
+ *
+ * Le vibrato n'arrive qu'après coup, comme chez un instrumentiste : personne ne
+ * fait vibrer une croche, et un vibrato immédiat sonne électronique.
+ */
+function blown(
+  { ctx, output, reed }: Engine,
+  midi: number,
+  start: number,
+  duration: number,
+  peak: number,
 ): void {
   const hz = frequency(midi);
 
   const oscillator = ctx.createOscillator();
-  oscillator.setPeriodicWave(wave);
+  oscillator.setPeriodicWave(reed);
   oscillator.frequency.value = hz;
-  oscillator.detune.value = detuneOf(midi, index);
+
+  // Le vibrato, retardé et discret : cinq hertz, un tiers de demi-ton au plus.
+  const vibrato = ctx.createOscillator();
+  vibrato.frequency.value = 5.2;
+  const depth = ctx.createGain();
+  depth.gain.setValueAtTime(0, start);
+  depth.gain.linearRampToValueAtTime(0, start + Math.min(0.28, duration * 0.5));
+  depth.gain.linearRampToValueAtTime(11, start + Math.min(0.75, duration));
+  vibrato.connect(depth).connect(oscillator.detune);
 
   /*
-   * Une corde perd ses aigus en s'éteignant : les partiels hauts dissipent leur
-   * énergie bien plus vite que le fondamental. C'est ce mouvement — brillant à
-   * l'attaque, rond à la fin — que l'oreille reconnaît comme « une corde ». Un
-   * filtre fixe, même bien réglé, sonnerait comme un orgue.
-   *
-   * Aucune résonance au point de coupure : un pic s'entendrait comme un
-   * synthétiseur.
+   * Le corps de l'instrument. Un saxophone a une résonance marquée autour du
+   * kilohertz — c'est elle qui lui donne son « nasillard » reconnaissable, et
+   * un simple passe-bas ne la produit pas.
    */
+  const body = ctx.createBiquadFilter();
+  body.type = "peaking";
+  body.frequency.value = 1050;
+  body.Q.value = 1.1;
+  body.gain.value = 7;
+
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
-  tone.Q.value = 0.7;
-  tone.frequency.setValueAtTime(ceiling(ctx, hz * 9), start);
-  tone.frequency.exponentialRampToValueAtTime(
-    ceiling(ctx, Math.max(hz * 2, 180)),
-    start + Math.min(duration, 1.4),
-  );
+  tone.Q.value = 0.6;
+  tone.frequency.value = ceiling(ctx, Math.max(hz * 7, 2200));
 
-  /*
-   * L'enveloppe d'une corde n'est pas une seule pente : elle perd d'abord vite
-   * — la moitié de son énergie part dans les premières fractions de seconde —
-   * puis se prolonge en traînant. Deux rampes exponentielles suffisent à plier
-   * la courbe à cet endroit ; une seule donnait le « boup » d'un jouet.
-   */
   const level = Math.max(peak, 0.0001);
-  const knee = Math.min(0.2, duration * 0.3);
+  const attack = Math.min(0.06, duration * 0.25);
+  const release = Math.min(0.12, duration * 0.3);
 
   const envelope = ctx.createGain();
   envelope.gain.setValueAtTime(0, start);
-  envelope.gain.linearRampToValueAtTime(level, start + ATTACK);
-  envelope.gain.exponentialRampToValueAtTime(level * 0.35, start + knee);
-  envelope.gain.exponentialRampToValueAtTime(level * 0.0008, start + duration);
+  envelope.gain.linearRampToValueAtTime(level, start + attack);
+  envelope.gain.setValueAtTime(level, start + duration - release);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-  oscillator.connect(tone).connect(envelope).connect(output);
+  oscillator.connect(body).connect(tone).connect(envelope).connect(output);
   oscillator.start(start);
-  // Un chouïa après la fin de l'enveloppe : couper pile ferait un clic.
-  oscillator.stop(start + duration + 0.05);
+  oscillator.stop(start + duration + 0.02);
+  vibrato.start(start);
+  vibrato.stop(start + duration + 0.02);
 
   sounding.add(oscillator);
   oscillator.onended = () => sounding.delete(oscillator);
