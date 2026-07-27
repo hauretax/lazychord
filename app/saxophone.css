@@ -1,0 +1,223 @@
+/* ------------------------------------------------------- Le saxophone */
+
+/*
+ * Le saxophone ne joue pas d'accord : il l'arpège. La vue n'est donc pas un
+ * diagramme mais une suite de doigtés, une carte par note, dans l'ordre où on
+ * les joue. Quatre notes doivent tenir de front sur un téléphone : c'est ce
+ * qui fixe la largeur des cartes, et donc celle des schémas.
+ */
+
+.sax {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+/* La transposition est rappelée en tête, et pas en petit dans un coin : un vent
+   qui ne sait plus s'il lit ou s'il entend joue faux. */
+.sax__transposition {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.sax__arpeggio {
+  display: grid;
+  /* Les cartes s'étalent d'elles-mêmes : un arpège de quatre notes tient de
+     front sur le plus étroit des téléphones, et s'aère sur un écran large. */
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sax__step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.55rem 0.35rem 0.5rem;
+}
+
+/* ------------------------------------------- Les deux hauteurs d'une note */
+
+.sax__names {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  margin: 0;
+}
+
+.sax__name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+/* « écrit » et « réel » sont des étiquettes, pas de la prose : elles doivent
+   se lire d'un coup d'œil sans jamais voler la vedette à la note. */
+.sax__tag {
+  color: var(--muted);
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sax__note {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* La note réelle est la conséquence, pas la consigne : c'est la note écrite
+   qu'on pose sur le pupitre. Elle passe donc au second plan — sans disparaître,
+   sinon on retombe dans la confusion qu'on voulait éviter. */
+.sax__note--concert {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------ Le schéma des clés */
+
+.sax__keys {
+  display: block;
+  width: 100%;
+  max-width: 58px;
+  height: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Le tube, en fond : sans lui, les clés flottent et le dessin ne ressemble
+   plus à rien. */
+.sax__body {
+  fill: var(--sector);
+}
+
+/* Même grammaire que la pastille de doigt sur un manche : la clé enfoncée se
+   remplit, celle qu'on ne touche pas reste en creux. */
+.sax__key {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.2;
+  transition: fill 150ms ease;
+}
+
+.sax__key[data-on] {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+/* Les deux colonnes de doigts portent le doigt à plat, les autres clés se
+   prennent du bord ou de la paume : un trait plus franc les distingue, et c'est
+   par elles qu'on lit un doigté. */
+.sax__key[data-group="gauche"],
+.sax__key[data-group="droite"] {
+  stroke: color-mix(in srgb, var(--line) 60%, var(--text));
+}
+
+/* --------------------------------------------- Ce que le doigté a de spécial */
+
+.sax__what {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.62rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sax__out {
+  margin: 0.4rem 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.sax__step[data-out] {
+  border-style: dashed;
+}
+
+/* --------------------------------------------------- Les autres doigtés */
+
+/*
+ * Le si♭ bis, le do de côté, le fa♯ de côté ne sont pas des variantes
+ * décoratives : ce sont des choix de saxophoniste, dictés par ce qui précède
+ * et ce qui suit. Ils sont donc là, mais repliés — l'arpège doit rester
+ * lisible d'un coup d'œil.
+ */
+.sax__more {
+  width: 100%;
+}
+
+.sax__summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.62rem;
+  list-style: none;
+  text-align: center;
+}
+
+.sax__summary::-webkit-details-marker {
+  display: none;
+}
+
+.sax__summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.3rem;
+  transition: transform 150ms ease;
+}
+
+.sax__more[open] .sax__summary::before {
+  transform: rotate(90deg);
+}
+
+.sax__summary:hover {
+  color: var(--text);
+}
+
+.sax__alts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sax__alt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  width: 100%;
+}
+
+.sax__alt-name {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sax__key,
+  .sax__summary::before {
+    transition: none;
+  }
+}

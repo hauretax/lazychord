@@ -4,6 +4,12 @@ import { Analytics } from "@/components/Analytics.tsx";
 import { RegisterSW } from "@/components/RegisterSW.tsx";
 
 import "./globals.css";
+// Les sections récentes gardent leur feuille : `globals.css` passait les deux
+// mille lignes, et trois chantiers y auraient écrit en même temps.
+import "./sound.css";
+import "./tuner.css";
+import "./create.css";
+import "./saxophone.css";
 
 export const metadata: Metadata = {
   title: "Harmonia — Cercle des quintes",

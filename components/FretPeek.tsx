@@ -2,6 +2,7 @@
 
 import { Fretboard } from "@/components/Fretboard.tsx";
 import { Keyboard } from "@/components/Keyboard.tsx";
+import { SaxChart } from "@/components/SaxChart.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { noteOnFretboard, shapesFor } from "@/lib/shapes.ts";
 import {
@@ -16,7 +17,13 @@ import {
 /** Ce sur quoi on vient de taper : une note de la gamme, ou un accord. */
 export type Picked =
   | { kind: "note"; note: Note }
-  | { kind: "chord"; root: Note; type: ChordType; name: string; degree?: string };
+  | {
+      kind: "chord";
+      root: Note;
+      type: ChordType;
+      name: string;
+      degree?: string;
+    };
 
 export interface FretPeekProps {
   instrument: Instrument;
@@ -30,12 +37,14 @@ export interface FretPeekProps {
  */
 export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
   const keyboard = instrument.kind === "keyboard";
+  const wind = instrument.kind === "wind";
 
-  const boards = keyboard
-    ? []
-    : picked.kind === "chord"
-      ? shapesFor(instrument, picked.root, picked.type)
-      : [noteOnFretboard(instrument, picked.note)];
+  const boards =
+    keyboard || wind
+      ? []
+      : picked.kind === "chord"
+        ? shapesFor(instrument, picked.root, picked.type)
+        : [noteOnFretboard(instrument, picked.note)];
 
   const title = picked.kind === "chord" ? picked.name : formatNote(picked.note);
 
@@ -65,7 +74,11 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         </button>
       </header>
 
-      <div className="peek__boards" data-keyboard={keyboard || undefined}>
+      <div
+        className="peek__boards"
+        data-keyboard={keyboard || undefined}
+        data-wind={wind || undefined}
+      >
         {keyboard ? (
           <Keyboard
             notes={
@@ -75,6 +88,15 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
             }
             root={picked.kind === "chord" ? picked.root : picked.note}
             label={title}
+          />
+        ) : wind ? (
+          <SaxChart
+            notes={
+              picked.kind === "chord"
+                ? chordNotes(picked.root, picked.type)
+                : [picked.note]
+            }
+            transpose={instrument.transpose ?? 0}
           />
         ) : boards.length > 0 ? (
           boards.map((shape, index) => (
@@ -123,7 +145,9 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         <p className="peek__detail">
           {keyboard
             ? "Sa touche, sur chaque octave."
-            : "Toutes ses positions dans les cinq premières cases."}
+            : wind
+              ? "Son doigté — écrit d’un côté, entendu de l’autre."
+              : "Toutes ses positions dans les cinq premières cases."}
         </p>
       )}
     </aside>

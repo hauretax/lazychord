@@ -1,0 +1,360 @@
+/*
+ * L'accordeur.
+ *
+ * Il monte du bas plutôt que de venir du côté, comme le tiroir des instruments.
+ * Ce n'est pas une coquetterie : on accorde son ukulélé le téléphone posé sur
+ * les genoux, une main sur le manche et l'autre sur l'écran. Tout ce qu'on
+ * touche doit donc tomber sous le pouce, donc en bas.
+ */
+
+.tuner__veil {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+.tuner__veil[data-open] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tuner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  width: min(560px, 100%);
+  margin: 0 auto;
+  /* Sur un téléphone en paysage, le panneau ne doit pas manger tout l'écran :
+     il défile plutôt que de recouvrir la corde qu'on est en train de tendre. */
+  max-height: 92dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -12px 32px rgb(0 0 0 / 0.35);
+  /* Fermé, il attend sous l'écran plutôt que d'être démonté : il revient d'un
+     glissement, et l'écoute au micro n'est pas relancée à chaque ouverture. */
+  transform: translateY(100%);
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tuner[data-open] {
+  transform: translateY(0);
+}
+
+.tuner:focus {
+  outline: none;
+}
+
+.tuner__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.tuner__title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tuner__instrument {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.tuner__close {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  /* Une cible de quarante-quatre pixels : la croix est petite, la zone qui la
+     ferme ne doit pas l'être. */
+  padding: 0.7rem;
+  margin: -0.5rem -0.5rem 0 0;
+}
+
+.tuner__close:hover {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------ Les tons de référence */
+
+.tuner__strings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.tuner__strings > li {
+  /* Six cordes sur un écran étroit : chacune prend sa part, sans déborder. */
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tuner__string,
+.tuner__diapason {
+  width: 100%;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.5rem 0.2rem;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.tuner__string:hover,
+.tuner__diapason:hover {
+  border-color: var(--accent);
+}
+
+/* La corde qu'on est en train d'accorder : elle se signale même quand c'est le
+   micro qui l'a désignée, et pas le doigt. */
+.tuner__string[data-target] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--sector));
+}
+
+.tuner__string[aria-pressed="true"],
+.tuner__diapason[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.tuner__rank {
+  font-size: 0.65rem;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.tuner__string[aria-pressed="true"] .tuner__rank {
+  color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
+}
+
+.tuner__note {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  /* Les chiffres d'octave doivent s'aligner d'une corde à l'autre, même quand
+     la note d'à côté porte un dièse. */
+  font-variant-numeric: tabular-nums;
+}
+
+.tuner__octave {
+  font-size: 0.6em;
+  font-weight: 600;
+  vertical-align: super;
+  opacity: 0.7;
+  margin-left: 0.05em;
+}
+
+.tuner__diapason {
+  min-height: 92px;
+}
+
+.tuner__hz {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.tuner__diapason[aria-pressed="true"] .tuner__hz {
+  color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
+}
+
+/* ------------------------------------------------------------ L'écoute au micro */
+
+.tuner__micro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.tuner__listen {
+  align-self: flex-start;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.6rem 1.1rem;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.tuner__listen:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.tuner__listen[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.tuner__listen:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/*
+ * La jauge. Le centre est marqué d'un trait, et l'aiguille s'y range quand la
+ * corde est juste. Les graduations tous les dix cents donnent l'échelle : sans
+ * elles, on ne saurait pas si l'aiguille est loin ou tout près.
+ */
+.tuner__gauge {
+  position: relative;
+  height: 58px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(10% - 1px),
+      var(--line) calc(10% - 1px),
+      var(--line) 10%
+    ),
+    var(--sector);
+  overflow: hidden;
+}
+
+.tuner__center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.tuner__needle {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 6px;
+  border-radius: 3px;
+  transform: translateX(-50%);
+  background: var(--text);
+  /* Le lissage vient de la médiane, pas d'ici : cette transition ne fait
+     qu'éviter les sauts entre deux mesures espacées de cinquante millisecondes. */
+  transition: left 90ms linear;
+}
+
+.tuner__gauge[data-verdict="juste"] .tuner__needle {
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.tuner__readout {
+  margin: 0;
+  min-height: 2.4rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.tuner__target {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/*
+ * L'écart se lit en toutes lettres, jamais par la seule couleur : « trop bas »
+ * et « juste » doivent se distinguer sur un écran délavé par le soleil comme
+ * pour un œil qui ne sépare pas le vert du rouge.
+ */
+.tuner__verdict {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tuner__verdict[data-verdict="juste"] {
+  color: var(--accent);
+}
+
+.tuner__waiting {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tuner__detail {
+  margin: -0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------- La prose */
+
+.tuner__prose {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.tuner__foot {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+/* Écran étroit : six cordes de guitare doivent tenir côte à côte. */
+@media (max-width: 380px) {
+  .tuner__strings {
+    gap: 0.25rem;
+  }
+
+  .tuner__note {
+    font-size: 1.25rem;
+  }
+
+  .tuner__string {
+    min-height: 68px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tuner,
+  .tuner__veil,
+  .tuner__needle {
+    transition: none;
+  }
+}

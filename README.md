@@ -1,7 +1,7 @@
 # Harmonia
 
 Une boîte à outils pour composer, utilisable hors-ligne et installable sur
-téléphone. Trois vues, qu'on échange en haut à droite :
+téléphone. Cinq vues, qu'on échange en haut à droite :
 
 - **Cercle** — le cercle des quintes. Choisis une tonalité : la roue s'aligne
   dessus, et les sept accords de la tonalité viennent toujours se ranger aux
@@ -14,6 +14,12 @@ téléphone. Trois vues, qu'on échange en haut à droite :
 - **Accord** — la question à l'envers : « j'ai un Ré maj7, quoi jouer avec ? »
   Elle répond qu'il est le `I` de ré majeur et le `IV` de la majeur, montre les
   six autres accords de chacune, et les progressions où il a un rôle.
+- **Créer** — l'atelier. On pose un accord, l'app dit **où aller et pourquoi**,
+  on empile ce qu'on choisit en une grille à temps, on écrit des paroles et une
+  ou plusieurs lignes de mélodie par-dessus, et on écoute.
+
+Deux boutons dans la barre, à côté des onglets : **le son** (tout se joue, et
+tout se coupe d'un geste) et **l'accordeur**.
 
 ## Démarrer
 
@@ -69,7 +75,7 @@ affichée juste en dessous.
 
 ### Les instruments — `lib/instruments.ts`
 
-Six instruments, en trois familles. Aucun doigté n'est inventé :
+Sept instruments, en quatre familles. Aucun doigté n'est inventé :
 
 - **Ukulélé** — sol aigu, sol grave, baryton. Les deux premiers partagent les
   mêmes doigtés (seule la hauteur de la corde de sol change). Le **baryton** est
@@ -82,10 +88,18 @@ Six instruments, en trois familles. Aucun doigté n'est inventé :
 - **Piano** — il ne consulte aucune grille. Un accord au piano, ce sont ses
   notes : le clavier se déduit entièrement de la théorie, ce qui lui permet de
   dessiner les trente-neuf types sans la moindre donnée.
+- **Saxophone alto** — il casse les deux hypothèses du modèle, et c'est tout
+  l'intérêt. Il est **monophonique** : il ne peut pas plaquer un accord, donc on
+  ne lui en dessine pas — on montre l'**arpège**, la suite des doigtés, et le son
+  l'arpège aussi. Et il est **transpositeur** : un do écrit y sonne un mi♭. Chaque
+  doigté porte donc ses deux hauteurs, « écrit » et « réel », séparément. Une app
+  qui confond les deux est pire qu'inutile à un vent.
 
 Mandoline, banjo et basse sont absents faute de données fiables. Les générer
 donnerait des positions justes mais que personne ne joue — mieux vaut ne rien
-montrer.
+montrer. Le **suraigu** du saxophone est absent pour la même raison : ses doigtés
+changent d'un bec, d'une anche et d'un joueur à l'autre. La tessiture s'arrête au
+fa♯6 écrit, et un test l'y tient.
 
 ### Les doigtés — `lib/chord-shapes.ts`
 
@@ -111,13 +125,48 @@ Sur 2 800 doigtés, 29 ont été rejetés, et 4 accords se retrouvent sans aucun
 doigté valide (l'app dit alors « pas de doigté connu »). Un accord manquant vaut
 mieux qu'un accord faux.
 
+### Les doigtés du saxophone — `lib/saxophone.ts`
+
+Ils viennent de trois sources croisées (le *Woodwind Fingering Guide*, les
+doigtés de Rémi Biet, la tablature de l'école A2M), qui s'accordent sur les
+doigtés principaux. La table n'est saisie qu'**une fois** : le registre grave et
+les clés de paume. Tout le medium en est *dérivé* par la règle d'octave — au
+dessus du ré, c'est le doigté du dessous plus la clé d'octave —, ce qui supprime
+la moitié des occasions de se tromper.
+
+Le test qui compte suit la physique : sur la portion diatonique du grave, chaque
+note plus aiguë emploie **exactement** les doigts de la précédente moins un. Une
+faute de saisie ne peut pas passer au travers.
+
+La transposition passe par l'**index de quinte**, jamais par les demi-tons : un
+ré♭ réel s'écrit si♭ et non la♯. C'est la même mécanique que le reste de la
+théorie, et c'est ce qui fait tomber juste les orthographes pénibles.
+
+### Le son — `lib/audio.ts`
+
+Aucune dépendance, aucun échantillon : une banque de sons donnerait un plus beau
+timbre mais coûterait des mégaoctets, inacceptable pour une app qui doit
+s'installer et tourner hors-ligne. Une `PeriodicWave` de douze partiels porte
+donc tout le spectre dans **un seul** oscillateur par note — sinon six cordes en
+réclameraient soixante-douze.
+
+Tout sort par un bus commun et un limiteur : c'est le seul endroit d'où l'on
+puisse tenir le niveau quand deux accords se chevauchent. Le volume par note
+suit `1/√n` et non `1/n` — des voix indépendantes s'additionnent en *puissance*,
+pas en amplitude, et un accord de six cordes doit rester aussi présent qu'une
+note seule.
+
+`playChord` choisit le voicing lui-même, parce que c'est lui qui fait qu'un
+accord sonne *comme il se joue* : sur un manche, le vrai doigté, gratté corde
+après corde ; au clavier, les notes plaquées ; sur un vent, l'arpège.
+
 ### Hors-ligne — `public/sw.js`
 
 Un service worker écrit à la main, sans dépendance. Les fichiers de
 `/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
 les navigations passent par le réseau d'abord et retombent sur le cache.
 
-**Après un déploiement**, incrémente `CACHE` (`harmonia-v2` → `harmonia-v3`)
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v3` → `harmonia-v4`)
 pour purger l'ancien cache des visiteurs.
 
 ## Les tests
@@ -162,13 +211,18 @@ n'est envoyée.** L'app tourne en local et en test sans rien mesurer.
 
 L'app n'a **qu'une seule page**. Un compteur de pages vues dirait donc « une
 visite » et rien de plus. Chaque vue est donc déclarée comme une page à part
-entière (`/circle`, `/instrument`, `/chord`) : c'est ce qui donne l'enchaînement
-des vues et le **temps passé sur chacune**.
+entière (`/circle`, `/scale`, `/instrument`, `/chord`, `/create`) : c'est ce qui
+donne l'enchaînement des vues et le **temps passé sur chacune**.
 
 - `session` — `standalone` ou `browser` : l'app est-elle lancée depuis l'icône
   installée, ou depuis le navigateur ? C'est la mesure qui dit si la PWA sert
   vraiment une fois installée.
 - `instrument` — le passage d'un instrument à l'autre.
+- `son` — `coupe` ou `actif` : le son sert-il, ou l'éteint-on aussitôt ?
+- `accordeur` — son ouverture, et le sort de la demande de micro
+  (`accepte`, `refuse`, `indisponible`, `non-securise`).
+- `creer` — le geste posé dans l'atelier : `accord`, `ligne`, `nouvelle`,
+  `supprimer`, `vider`.
 - `pwa` — `proposable`, `cliquee`, `acceptee`, `refusee`, `installee`. On
   intercepte la bannière du navigateur pour la proposer nous-mêmes : c'est la
   seule façon de savoir si l'installation est **acceptée ou refusée** — le
@@ -180,5 +234,10 @@ faire.
 
 ## La suite
 
-Le son (écouter les accords), la bascule majeur ↔ mineur, les modes.
-`theory.ts` est prévu pour les accueillir.
+Transposer une grille quand on change de tonalité (aujourd'hui les accords
+restent en place et ce qui sort de la tonalité est signalé — honnête, mais on
+voudra le bouton). Les notes tenues dans la mélodie : une case y vaut une note,
+et la durée ne se règle que par la subdivision. L'accordeur au micro pour les
+vents, qui réclame une cible chromatique au lieu de la corde la plus proche. Le
+reste de la famille des saxophones, qui ne coûterait que trois lignes — le
+doigté est le même, seule la transposition change.

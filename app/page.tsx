@@ -4,27 +4,34 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ChordFinder } from "@/components/ChordFinder.tsx";
 import { CircleOfFifths } from "@/components/CircleOfFifths.tsx";
+import { CreateView } from "@/components/CreateView.tsx";
 import { InstallButton } from "@/components/InstallButton.tsx";
 import { InstrumentDrawer } from "@/components/InstrumentDrawer.tsx";
 import { InstrumentView } from "@/components/InstrumentView.tsx";
 import { ScaleStrip } from "@/components/ScaleStrip.tsx";
 import { ScaleView } from "@/components/ScaleView.tsx";
+import { SoundToggle } from "@/components/SoundToggle.tsx";
+import { Tuner } from "@/components/Tuner.tsx";
 import { track, trackView } from "@/lib/analytics.ts";
 import { DEFAULT_INSTRUMENT, instrumentById } from "@/lib/instruments.ts";
 import { CIRCLE, parentKeyOf, scaleById } from "@/lib/theory.ts";
 
-type View = "circle" | "scale" | "instrument" | "chord";
+type View = "circle" | "scale" | "instrument" | "chord" | "create";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "circle", label: "Cercle" },
   { id: "scale", label: "Gamme" },
   { id: "instrument", label: "Instrument" },
   { id: "chord", label: "Accord" },
+  // En dernier : c'est là qu'on va une fois qu'on a trouvé de quoi écrire, et
+  // les quatre autres onglets sont ce qui alimente celui-ci.
+  { id: "create", label: "Créer" },
 ];
 
 export default function Home() {
   const [view, setView] = useState<View>("circle");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [tunerOpen, setTunerOpen] = useState(false);
   const [instrumentId, setInstrumentId] = useState(DEFAULT_INSTRUMENT.id);
 
   /*
@@ -40,7 +47,9 @@ export default function Home() {
 
   // Les trois crans du bas du cercle s'écrivent de deux façons (F♯ ou G♭…).
   // On retient le choix par cran, pour qu'il survive à un aller-retour.
-  const [useEnharmonic, setUseEnharmonic] = useState<Record<number, boolean>>({});
+  const [useEnharmonic, setUseEnharmonic] = useState<Record<number, boolean>>(
+    {},
+  );
 
   // L'accord cherché vit ici, et non dans la vue : « voir sur le cercle » puis
   // revenir est le trajet normal, et il ne doit rien faire oublier.
@@ -68,6 +77,7 @@ export default function Home() {
   }, [selectedIndex]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeTuner = useCallback(() => setTunerOpen(false), []);
 
   // Chaque vue est déclarée comme une page : l'app n'en a qu'une seule, sans
   // quoi la mesure verrait une visite et ne dirait rien de ce qu'on y fait.
@@ -103,6 +113,8 @@ export default function Home() {
         onClose={closeDrawer}
       />
 
+      <Tuner instrument={instrument} open={tunerOpen} onClose={closeTuner} />
+
       <div className="shell">
         <header className="bar">
           <button
@@ -123,6 +135,22 @@ export default function Home() {
           </button>
 
           <div className="bar__end">
+            {/* Un diapason : deux branches et un pied. Il reste utile au piano,
+                qui n'a rien à accorder mais donne le la. */}
+            <button
+              type="button"
+              className="bar__tune"
+              onClick={() => setTunerOpen((open) => !open)}
+              aria-expanded={tunerOpen}
+              aria-haspopup="dialog"
+              aria-label="Accorder l'instrument"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="M7 3v6a3 3 0 0 0 6 0V3M10 12v5" />
+              </svg>
+            </button>
+
+            <SoundToggle />
             <InstallButton />
 
             <div className="switch" role="tablist" aria-label="Vue">
@@ -216,6 +244,15 @@ export default function Home() {
                 setSelectedIndex(index);
                 setView("circle");
               }}
+            />
+          )}
+
+          {view === "create" && (
+            <CreateView
+              instrument={instrument}
+              keyTonic={spelling.major}
+              keyIndex={selectedIndex}
+              onChangeTonic={chooseTonic}
             />
           )}
         </main>

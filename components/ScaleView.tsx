@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FretPeek, type Picked } from "@/components/FretPeek.tsx";
 import { Keyboard } from "@/components/Keyboard.tsx";
 import { Neck } from "@/components/Neck.tsx";
+import { SaxChart } from "@/components/SaxChart.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import {
   SCALES,
@@ -25,8 +26,18 @@ import {
 
 /** Les douze toniques possibles, dans l'orthographe qu'on lit sur une grille. */
 const ROOTS: Note[] = [
-  "C", "Db", "D", "Eb", "E", "F",
-  "F#", "G", "Ab", "A", "Bb", "B",
+  "C",
+  "Db",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
 ];
 
 const FAMILIES = Object.keys(SCALE_FAMILY_LABELS) as ScaleFamily[];
@@ -91,24 +102,24 @@ export function ScaleView({
         {/* En paysage, cette prose passe à côté du manche au lieu de le
             repousser sous la ligne de flottaison (voir `globals.css`). */}
         <div className="scale__prose">
-        <p className="scale__lead">
-          {isIonian ? (
-            <>Les sept notes de {formatNote(keyTonic)} majeur.</>
-          ) : isMode ? (
-            <>
-              Les notes de <strong>{formatNote(keyTonic)} majeur</strong>,
-              centrées sur <strong>{formatNote(tonic)}</strong>. Mêmes notes,
-              même armure — seul le point de repos change.
-            </>
-          ) : (
-            <>
-              {notes.length} notes. Cette gamme n’est le mode d’aucune tonalité :
-              elle ne vit pas sur le cercle, et c’est justement ce qui la rend
-              utile là où plus rien d’autre ne marche.
-            </>
-          )}
-        </p>
-        <p className="scale__what">{scale.what}</p>
+          <p className="scale__lead">
+            {isIonian ? (
+              <>Les sept notes de {formatNote(keyTonic)} majeur.</>
+            ) : isMode ? (
+              <>
+                Les notes de <strong>{formatNote(keyTonic)} majeur</strong>,
+                centrées sur <strong>{formatNote(tonic)}</strong>. Mêmes notes,
+                même armure — seul le point de repos change.
+              </>
+            ) : (
+              <>
+                {notes.length} notes. Cette gamme n’est le mode d’aucune
+                tonalité : elle ne vit pas sur le cercle, et c’est justement ce
+                qui la rend utile là où plus rien d’autre ne marche.
+              </>
+            )}
+          </p>
+          <p className="scale__what">{scale.what}</p>
         </div>
       </header>
 
@@ -136,7 +147,11 @@ export function ScaleView({
         {FAMILIES.map((family) => (
           <div key={family} className="chips__group">
             <h3 className="chips__label">{SCALE_FAMILY_LABELS[family]}</h3>
-            <div className="chips" role="group" aria-label={SCALE_FAMILY_LABELS[family]}>
+            <div
+              className="chips"
+              role="group"
+              aria-label={SCALE_FAMILY_LABELS[family]}
+            >
               {SCALES.filter((candidate) => candidate.family === family).map(
                 (candidate) => (
                   <button
@@ -158,10 +173,18 @@ export function ScaleView({
       <section className="scale__board">
         <div className="scale__boardhead">
           <h3 className="scale__label">
-            {instrument.kind === "keyboard" ? "Sur le clavier" : "Sur le manche"}
+            {instrument.kind === "keyboard"
+              ? "Sur le clavier"
+              : instrument.kind === "wind"
+                ? "Doigté par doigté"
+                : "Sur le manche"}
           </h3>
           {instrument.kind === "fretted" && (
-            <div className="switch switch--small" role="tablist" aria-label="Étiquettes">
+            <div
+              className="switch switch--small"
+              role="tablist"
+              aria-label="Étiquettes"
+            >
               <button
                 type="button"
                 role="tab"
@@ -190,6 +213,10 @@ export function ScaleView({
             root={tonic}
             label={`${formatNote(tonic)} ${scale.name.toLowerCase()} sur le clavier`}
           />
+        ) : instrument.kind === "wind" ? (
+          /* Une gamme au saxophone ne se voit pas d'un coup d'œil comme sur un
+             manche : elle se déroule. C'est aussi comme ça qu'on l'apprend. */
+          <SaxChart notes={notes} transpose={instrument.transpose ?? 0} />
         ) : (
           <Neck
             instrument={instrument}
@@ -227,7 +254,9 @@ export function ScaleView({
               {step}
             </span>
           ))}
-          <span className="scale__formulahint">T = un ton · ½ = un demi-ton</span>
+          <span className="scale__formulahint">
+            T = un ton · ½ = un demi-ton
+          </span>
         </p>
 
         {scale.avoid !== undefined && (
@@ -235,8 +264,8 @@ export function ScaleView({
             <strong>
               {degrees[scale.avoid]} ({formatNote(notes[scale.avoid])}) grince
             </strong>{" "}
-            — {scale.avoidWhy}. Ce n’est pas une note interdite : on la traverse,
-            on ne s’y pose pas.
+            — {scale.avoidWhy}. Ce n’est pas une note interdite : on la
+            traverse, on ne s’y pose pas.
           </p>
         )}
       </section>
@@ -246,7 +275,11 @@ export function ScaleView({
           <>
             <div className="scale__boardhead">
               <h3 className="scale__label">Les accords de cette gamme</h3>
-              <div className="switch switch--small" role="tablist" aria-label="Taille des accords">
+              <div
+                className="switch switch--small"
+                role="tablist"
+                aria-label="Taille des accords"
+              >
                 <button
                   type="button"
                   role="tab"

@@ -1,0 +1,72 @@
+/* ---------------------------------------------------------- Le bouton du son */
+
+/*
+ * Il vit dans la barre du haut, à côté d'« Installer ». Mais « Installer »
+ * disparaît dès que l'app est posée sur l'écran d'accueil, alors que celui-ci
+ * reste toujours : il se réduit donc à une pastille ronde de la taille d'une
+ * cible tactile, sans libellé à sacrifier quand la barre se resserre.
+ */
+.sound {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  /* Vert : le son sortira. C'est l'état de repos de l'app. */
+  color: var(--accent);
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.sound:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/*
+ * Muet. L'icône barrée dit déjà tout, mais elle est petite : c'est l'extinction
+ * de la couleur qui se voit du coin de l'œil, et qui explique pourquoi le
+ * dernier accord n'a rien donné.
+ */
+.sound[aria-pressed="true"] {
+  color: var(--muted);
+}
+
+.sound[aria-pressed="true"]:hover {
+  border-color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+
+/* Le tap Android est coupé partout : au clavier, il faut donc rendre le focus
+   visible nous-mêmes. */
+.sound:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sound__icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+/* Le pavillon est plein, les ondes sont des traits : deux techniques dans le
+   même dessin, mais une seule couleur — celle du bouton. */
+.sound__cone {
+  fill: currentColor;
+}
+
+.sound__wave {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}

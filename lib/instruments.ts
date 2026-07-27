@@ -1,3 +1,4 @@
+import { ALTO_TRANSPOSE } from "./saxophone.ts";
 import type { Note } from "./theory.ts";
 
 export interface Instrument {
@@ -10,9 +11,10 @@ export interface Instrument {
   detail: string;
   /**
    * Le clavier ne se dessine pas comme un manche : ses accords se déduisent
-   * entièrement de la théorie, sans aucune grille de doigtés.
+   * entièrement de la théorie, sans aucune grille de doigtés. Un vent, lui, ne
+   * joue pas d'accord du tout — il l'arpège, note après note.
    */
-  kind: "fretted" | "keyboard";
+  kind: "fretted" | "keyboard" | "wind";
   /**
    * Les cordes dans l'ordre où on les voit sur un diagramme, de gauche à
    * droite. Attention : ce n'est pas l'ordre des hauteurs — le ukulélé « sol
@@ -33,6 +35,15 @@ export interface Instrument {
    * bonne case du tableau.
    */
   shapeOffset?: number;
+  /**
+   * Ce qu'il faut ajouter à une hauteur réelle pour obtenir la hauteur écrite.
+   *
+   * À ne pas confondre avec `shapeOffset`, qui va chercher un doigté dans une
+   * autre case du tableau sans rien changer à ce qu'on lit. Ici c'est la
+   * lecture même qui change : un alto joue « si majeur » pour faire sonner un
+   * ré majeur. L'écran doit le dire, sans quoi il ment au saxophoniste.
+   */
+  transpose?: number;
 }
 
 export const INSTRUMENTS: Instrument[] = [
@@ -95,6 +106,17 @@ export const INSTRUMENTS: Instrument[] = [
     kind: "keyboard",
     strings: [],
   },
+  {
+    id: "sax-alto",
+    family: "Saxophone",
+    variant: "alto",
+    detail: "en mi♭ — un do écrit sonne un mi♭, une sixte majeure plus bas",
+    kind: "wind",
+    // Aucune corde : le saxophone n'a ni manche ni clavier, et ses doigtés se
+    // lisent sur un schéma de clés.
+    strings: [],
+    transpose: ALTO_TRANSPOSE,
+  },
 ];
 
 /** Les familles, dans l'ordre du menu, chacune avec ses variantes. */
@@ -103,7 +125,8 @@ export const FAMILIES: { name: string; instruments: Instrument[] }[] =
     (families, instrument) => {
       const family = families.find((entry) => entry.name === instrument.family);
       if (family) family.instruments.push(instrument);
-      else families.push({ name: instrument.family, instruments: [instrument] });
+      else
+        families.push({ name: instrument.family, instruments: [instrument] });
       return families;
     },
     [],

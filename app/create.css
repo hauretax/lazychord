@@ -1,0 +1,956 @@
+/*
+ * L'atelier de composition.
+ *
+ * Toute la vue tient sur une idée de mise en page : **une seule feuille, une
+ * seule largeur de case.** Les mesures, les repères, les accords, les lignes de
+ * mélodie et les paroles sont des bandes empilées qui partagent la même unité
+ * (`--cell`) et la même étiquette de gauche (`--gutter`). C'est ce qui fait
+ * qu'une syllabe se lit exactement sous l'accord qui la porte, et qu'une note
+ * de mélodie tombe pile sur son temps.
+ *
+ * Rien ne doit pouvoir élargir une case : sa largeur dit sa durée, et une
+ * largeur qui ment est pire qu'une information absente. Les mots qui débordent
+ * passent donc par-dessus leurs voisins plutôt que de pousser une colonne.
+ */
+
+.create {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+}
+
+/* ------------------------------------------------------------- L'en-tête */
+
+.create__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* Le nom de la composition est un champ, pas un titre : on l'écrit sur place. */
+.create__name {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.4rem;
+  font-weight: 600;
+  padding: 0.2rem 0;
+  width: 100%;
+  max-width: 22ch;
+}
+
+.create__name:hover {
+  border-bottom-color: var(--muted);
+}
+
+.create__name:focus {
+  border-bottom-color: var(--accent);
+  outline: none;
+}
+
+.create__hint {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.create__label {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.create__empty {
+  margin: 0.6rem 0 0;
+  max-width: 60ch;
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------------ La tonalité */
+
+.create__keyline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.create__keyname {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* ------------------------------------------- Les commandes de la lecture */
+
+.create__transport {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.7rem;
+  padding-bottom: 0.9rem;
+}
+
+.create__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.35rem 1rem;
+}
+
+.create__play:disabled {
+  background: var(--sector);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.create__toggle {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.75rem;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.create__toggle:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.create__toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.create__toggle[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.create__remove {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.7rem;
+}
+
+.create__remove:hover {
+  border-color: var(--role-tension);
+  color: var(--role-tension);
+}
+
+.create__remove--end {
+  margin-left: auto;
+}
+
+.create__tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.create__tempo input {
+  width: 7.5rem;
+  accent-color: var(--accent);
+}
+
+.create__tempolabel {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.create__tempovalue {
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.4ch;
+}
+
+/* Le même vocabulaire que le `.switch` de l'app, en plus serré. */
+.create__switch {
+  display: inline-flex;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.create__switchoption {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  min-width: 1.9rem;
+  padding: 0.2rem 0.5rem;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.create__switchoption[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.create__layers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding-bottom: 0.7rem;
+}
+
+/* --------------------------------------------------------- La feuille */
+
+/* La feuille entière tient dans un panneau : c'est lui qui donne à l'étiquette
+   collante un fond opaque sur lequel les cases peuvent défiler. */
+.create__sheetblock {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.create__scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 0.5rem;
+  scrollbar-width: thin;
+}
+
+.create__sheet {
+  /* `--beat` et `--division` sont posés par la vue : la case en découle, et
+     toutes les bandes s'y accrochent. */
+  --gutter: 4.6rem;
+  --cell: calc(var(--beat) / var(--division));
+  --bar-line: color-mix(in srgb, var(--muted) 60%, transparent);
+
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+}
+
+.create__band {
+  display: grid;
+  /* La colonne d'étiquette, puis autant de cases qu'il en faut. */
+  grid-template-columns: var(--gutter);
+  grid-auto-flow: column;
+  grid-auto-columns: var(--cell);
+  align-items: stretch;
+}
+
+/*
+ * L'étiquette reste sous les yeux quand on fait défiler huit mesures du pouce.
+ * Elle est une case comme les autres — toutes les bandes en ont une, de la même
+ * largeur — donc elle ne décale rien.
+ */
+.create__rowlabel {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding-right: 0.5rem;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.create__rowlabel--degree {
+  font-size: 0.62rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Les mesures */
+
+.create__band--ruler {
+  height: 1.15rem;
+}
+
+.create__barmark {
+  border-left: 2px solid var(--bar-line);
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  padding-left: 0.3rem;
+}
+
+/* Les accords */
+
+.create__band--chords {
+  height: 3.1rem;
+}
+
+.create__step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.1rem;
+  overflow: hidden;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+  padding: 0.3rem 0.45rem;
+  text-align: left;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.create__step:hover {
+  border-color: var(--accent);
+}
+
+.create__step[data-bar] {
+  border-left: 2px solid var(--bar-line);
+}
+
+.create__step[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* L'accord qui sonne : on doit le voir sans le chercher. */
+.create__step[data-now] {
+  background: color-mix(in srgb, var(--accent) 26%, var(--sector));
+}
+
+/* Un emprunt ou une dominante secondaire n'est pas dans la tonalité : le
+   pointillé le dit avant même qu'on lise l'étiquette. */
+.create__step[data-outside] {
+  border-style: dashed;
+}
+
+.create__stepsymbol {
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.create__stepfigure {
+  color: var(--muted);
+  font-size: 0.6rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.create__step[data-role="repos"] .create__stepfigure {
+  color: var(--role-repos);
+}
+
+.create__step[data-role="depart"] .create__stepfigure {
+  color: var(--role-depart);
+}
+
+.create__step[data-role="tension"] .create__stepfigure {
+  color: var(--role-tension);
+}
+
+/* Les paroles et les repères */
+
+.create__band--repere,
+.create__band--parole {
+  height: 1.85rem;
+}
+
+.create__band--parole {
+  margin-top: 0.15rem;
+}
+
+.create__textcell {
+  position: relative;
+  min-width: 0;
+}
+
+.create__textcell[data-bar] {
+  border-left: 2px solid var(--bar-line);
+}
+
+.create__textcell[data-now]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+.create__text {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0 0.3rem;
+  text-overflow: ellipsis;
+}
+
+.create__text::placeholder {
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
+/*
+ * Le mot trop long, c'est le vrai problème de cette bande. Élargir la case
+ * ferait mentir la durée ; couper le mot le rendrait illisible. Il déborde donc
+ * — mais seulement pendant qu'on l'écrit, et par-dessus ses voisins : la grille
+ * ne bouge pas d'un pixel. Au repos, l'ellipse et l'infobulle prennent le
+ * relais.
+ */
+.create__text:focus {
+  width: max(100%, 10ch);
+  z-index: 4;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  outline: none;
+}
+
+.create__band--repere .create__text {
+  border-bottom: 0;
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Les lignes de mélodie */
+
+.create__lane {
+  margin: 0.6rem 0 0.3rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.create__laneheader {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  /* Collée à gauche, elle ne peut pas connaître la largeur du défilement : on
+     la borne sur celle de la fenêtre, et elle se replie sur un téléphone. */
+  width: fit-content;
+  max-width: calc(100vw - 4.5rem);
+  /* Le curseur de lecture traverse toute la feuille : il passe derrière les
+     commandes de la ligne plutôt qu'au travers. */
+  z-index: 4;
+  background: var(--surface);
+  padding-bottom: 0.4rem;
+}
+
+.create__lanename {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.45rem;
+  width: 8rem;
+}
+
+.create__lanefield {
+  display: inline-flex;
+  align-items: center;
+}
+
+.create__lanefield input[type="range"] {
+  width: 5rem;
+  accent-color: var(--accent);
+}
+
+.create__select {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.create__lanerows[data-muted] {
+  opacity: 0.4;
+}
+
+.create__band--melody {
+  height: 1.35rem;
+}
+
+.create__cell {
+  background: var(--sector);
+  border: 1px solid transparent;
+  border-right-color: color-mix(in srgb, var(--line) 60%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 0;
+  color: var(--accent-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6rem;
+  line-height: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+/* Le début d'un temps, puis celui d'une mesure : la grille se lit sans compter. */
+.create__cell[data-beat] {
+  border-left-color: color-mix(in srgb, var(--line) 90%, transparent);
+}
+
+.create__cell[data-bar] {
+  border-left: 2px solid var(--bar-line);
+}
+
+/*
+ * La couleur harmonique : les cases qui tombent sur une note de l'accord en
+ * train de sonner sont éclaircies. Une note d'accord se pose, une note
+ * étrangère se traverse — c'est l'information que personne n'a en tête, et que
+ * l'app peut donner gratuitement.
+ */
+.create__cell[data-chord] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--sector));
+}
+
+.create__cell:hover {
+  background: color-mix(in srgb, var(--accent) 32%, var(--sector));
+}
+
+.create__cell[data-on] {
+  background: var(--accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+/* Une note altérée sort de la gamme : elle ne se confond pas avec les autres. */
+.create__cell[data-on][data-shift] {
+  background: var(--role-tension);
+}
+
+.create__lanehint {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  width: fit-content;
+  max-width: calc(100vw - 4.5rem);
+  background: var(--surface);
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.create__lanehint strong {
+  color: var(--accent);
+}
+
+/* Le curseur de lecture */
+
+.create__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--gutter) + var(--cell) * var(--head));
+  width: var(--cell);
+  min-width: 2px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ------------------------------------------- L'accord qu'on regarde */
+
+.create__panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem 1.2rem 1.1rem;
+}
+
+.create__panelhead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
+.create__panelname {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.create__panelfigure {
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.create__panelfigure[data-role="repos"] {
+  color: var(--role-repos);
+}
+
+.create__panelfigure[data-role="depart"] {
+  color: var(--role-depart);
+}
+
+.create__panelfigure[data-role="tension"] {
+  color: var(--role-tension);
+}
+
+.create__panelfigure[data-outside] {
+  background: color-mix(in srgb, var(--role-tension) 15%, transparent);
+  color: var(--role-tension);
+  font-size: 0.72rem;
+  padding: 0.15rem 0.55rem;
+}
+
+.create__panelhead .create__toggle {
+  margin-left: auto;
+}
+
+.create__panelwhat {
+  margin: 0.55rem 0 0;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.6;
+}
+
+.create__panelwhat strong {
+  color: var(--text);
+}
+
+.create__panelbody {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  margin-top: 0.9rem;
+}
+
+.create__paneldiagram {
+  flex: 0 0 auto;
+  width: 110px;
+}
+
+.create__paneldiagram .keyboard {
+  max-width: 220px;
+}
+
+.create__panelbody:has(.keyboard) .create__paneldiagram {
+  width: 220px;
+}
+
+.create__paneltools {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.create__toolrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.create__toollabel {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  min-width: 3.4rem;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------- Où aller ensuite */
+
+.create__moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.create__move {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.8rem 0.9rem 0.9rem;
+}
+
+.create__movename {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.create__movewhat {
+  margin: 0.2rem 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.create__dirlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.create__direction {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  text-align: left;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.create__direction:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--sector));
+}
+
+.create__direction[data-outside] {
+  border-style: dashed;
+}
+
+.create__dirhead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.create__dirsymbol {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.create__dirfigure {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.create__direction[data-role="repos"] .create__dirfigure {
+  color: var(--role-repos);
+}
+
+.create__direction[data-role="depart"] .create__dirfigure {
+  color: var(--role-depart);
+}
+
+.create__direction[data-role="tension"] .create__dirfigure {
+  color: var(--role-tension);
+}
+
+/* L'app ne doit jamais laisser croire qu'un emprunt est diatonique. */
+.create__dirout {
+  background: color-mix(in srgb, var(--role-tension) 16%, transparent);
+  border-radius: 999px;
+  color: var(--role-tension);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 0.1rem 0.45rem;
+}
+
+.create__dirwhat {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+/* -------------------------------------------- Mes compositions */
+
+.create__library {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+}
+
+.create__librarysummary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+  list-style: none;
+}
+
+.create__librarysummary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.45rem;
+  transition: transform 150ms ease;
+}
+
+.create__library[open] .create__librarysummary::before {
+  transform: rotate(90deg);
+}
+
+.create__librarysummary:hover {
+  color: var(--text);
+}
+
+.create__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0.9rem 0;
+  padding: 0;
+}
+
+.create__listrow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.create__open {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.4rem 0.7rem;
+  text-align: left;
+}
+
+.create__open:hover {
+  border-color: var(--accent);
+}
+
+.create__open[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.create__openname {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.create__opendetail {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+/* ------------------------------------------- Le départ et la suite */
+
+.create__next,
+.create__start,
+.create__key {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Sept accords ne tiennent pas sur la largeur d'un téléphone : la ligne
+   défile, comme celle de la vue Cercle. */
+.create__start .strip__row {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------ Le pouce */
+
+@media (max-width: 520px) {
+  .create__sheet {
+    --gutter: 3.6rem;
+  }
+
+  .create__name {
+    font-size: 1.2rem;
+  }
+
+  .create__tempo input {
+    width: 5.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create__toggle,
+  .create__step,
+  .create__direction,
+  .create__switchoption,
+  .create__librarysummary::before {
+    transition: none;
+  }
+}
