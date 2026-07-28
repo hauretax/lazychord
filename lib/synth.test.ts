@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { detectPitch } from "./pitch-detect.ts";
-import { STRING_VOICES, pluckSamples } from "./synth.ts";
+import { INSTRUMENT_VOICES, STRING_VOICES, pluckSamples } from "./synth.ts";
 import { A4_HZ, A4_PITCH } from "./audio.ts";
 
 const RATE = 48000;
@@ -122,6 +122,74 @@ test("une corde s'éteint, elle ne diverge jamais", () => {
     }
   }
 });
+
+/**
+ * Le défaut qu'un utilisateur a trouvé avant les tests.
+ *
+ * Chaque ligne de mélodie pouvait choisir son instrument — et les cinq
+ * instruments à cordes partageaient un seul réglage. Le sélecteur fonctionnait,
+ * la valeur se sauvegardait, et **rien ne changeait à l'oreille**. Une
+ * commande qui ne commande rien est pire qu'une commande absente : on croit
+ * avoir mal réglé quelque chose.
+ *
+ * On vérifie donc ce que l'oreille écoute vraiment — combien de temps la note
+ * tient, et combien elle garde d'aigus — plutôt que de se contenter de
+ * constater que les réglages sont écrits différemment.
+ */
+test("deux instruments à cordes ne sonnent pas pareil", () => {
+  const midi = 60;
+  const hz = frequencyOf(midi);
+
+  const measure = (voice: (typeof STRING_VOICES)["pince"]) => {
+    const samples = pluckSamples(hz, RATE, voice, midi);
+    const head = Math.sqrt(energy(samples, 2400, 2400 + 4096));
+    const later = Math.sqrt(energy(samples, RATE, RATE + 4096));
+    return { sustain: later / head, bright: sharpness(samples, 2400) };
+  };
+
+  const uke = measure(INSTRUMENT_VOICES.ukulele);
+  const guitar = measure(INSTRUMENT_VOICES.guitar);
+
+  // Corde acier sur grande caisse contre nylon sur corde courte : la guitare
+  // doit tenir nettement plus longtemps et sonner plus clair. « Nettement »
+  // est ici un facteur deux — en deçà, personne n'entendrait la différence.
+  assert.ok(
+    guitar.sustain > uke.sustain * 2,
+    `la guitare ne tient pas plus que le ukulélé (${guitar.sustain.toFixed(3)} contre ${uke.sustain.toFixed(3)})`,
+  );
+  assert.ok(
+    guitar.bright > uke.bright * 1.5,
+    `la guitare n'est pas plus claire (${guitar.bright.toFixed(3)} contre ${uke.bright.toFixed(3)})`,
+  );
+
+  // Et aucun des cinq ne doit être le sosie d'un autre.
+  const ids = Object.keys(INSTRUMENT_VOICES);
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = measure(INSTRUMENT_VOICES[ids[i]]);
+      const b = measure(INSTRUMENT_VOICES[ids[j]]);
+      assert.ok(
+        Math.abs(a.sustain - b.sustain) > 0.01 ||
+          Math.abs(a.bright - b.bright) > 0.004,
+        `${ids[i]} et ${ids[j]} sonnent pareil`,
+      );
+    }
+  }
+});
+
+/** La part d'énergie qui bouge vite : une mesure grossière de la brillance. */
+function sharpness(samples: Float32Array, from: number): number {
+  let low = 0;
+  let high = 0;
+  let previous = 0;
+  for (let i = from; i < from + 4096 && i < samples.length; i++) {
+    const step = samples[i] - previous;
+    previous = samples[i];
+    low += samples[i] * samples[i];
+    high += step * step;
+  }
+  return high / Math.max(1e-9, low);
+}
 
 test("la même note se refabrique à l'identique", () => {
   // Sans graine, deux lectures du même accord ne sonneraient pas pareil — et

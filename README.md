@@ -212,7 +212,7 @@ Un service worker écrit à la main, sans dépendance. Les fichiers de
 `/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
 les navigations passent par le réseau d'abord et retombent sur le cache.
 
-**Après un déploiement**, incrémente `CACHE` (`harmonia-v4` → `harmonia-v5`)
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v5` → `harmonia-v6`)
 pour purger l'ancien cache des visiteurs.
 
 **En développement, il ment.** Les fichiers de `/_next/static/` ne portent un

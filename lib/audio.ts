@@ -25,7 +25,12 @@
  */
 import type { Instrument } from "./instruments.ts";
 import { MUTED, shapesFor } from "./shapes.ts";
-import { STRING_VOICES, pluckSamples, type Timbre } from "./synth.ts";
+import {
+  INSTRUMENT_VOICES,
+  STRING_VOICES,
+  pluckSamples,
+  type Timbre,
+} from "./synth.ts";
 import { inversions, nearestVoicing } from "./voicing.ts";
 import { pitch, pitchClass, type ChordType, type Note } from "./theory.ts";
 
@@ -57,6 +62,15 @@ export function timbreOf(instrument: Instrument): Timbre {
 export interface PlayOptions {
   /** Le geste qui produit le son. Par défaut, une corde pincée. */
   timbre?: Timbre;
+  /**
+   * L'instrument dont on veut la voix, par son identifiant.
+   *
+   * Le geste dit comment la note naît, celui-ci dit de quoi elle est faite : un
+   * ukulélé et une guitare se pincent pareil et ne sonnent pas pareil. Sans ce
+   * champ, les cinq instruments à cordes rendaient un son identique et changer
+   * l'instrument d'une ligne ne s'entendait pas.
+   */
+  voice?: string;
   /** Durée d'une note, en secondes. */
   duration?: number;
   /**
@@ -147,6 +161,7 @@ export function playPitches(
       gain = 1,
       delay = 0,
       timbre = "pince",
+      voice: colour = "",
     } = options;
 
     // Un court temps d'avance : programmer une note exactement à `currentTime`
@@ -172,7 +187,16 @@ export function playPitches(
 
     pitches.forEach((midi, index) => {
       const rank = strum < 0 ? last - index : index;
-      voice(running, midi, start + rank * gap, duration, peak, index, timbre);
+      voice(
+        running,
+        midi,
+        start + rank * gap,
+        duration,
+        peak,
+        index,
+        timbre,
+        colour,
+      );
     });
   } catch {
     // Le silence vaut mieux qu'une exception remontée dans React.
@@ -208,7 +232,11 @@ export function playChord(
     const timbre = timbreOf(instrument);
 
     if (instrument.kind === "wind") {
-      playArpeggio(chordPitches(root, type), { timbre, ...options });
+      playArpeggio(chordPitches(root, type), {
+        timbre,
+        voice: instrument.id,
+        ...options,
+      });
       return;
     }
 
@@ -217,6 +245,7 @@ export function playChord(
 
     playPitches(chosen, {
       timbre,
+      voice: instrument.id,
       /*
        * Le balayage change de sens à chaque accord. Une main ne gratte pas
        * deux fois de suite vers le bas dans une progression jouée au tempo, et
@@ -288,11 +317,13 @@ export function playArpeggio(
 ): void {
   if (pitches.length === 0) return;
 
-  const { duration = 2.2, gain = 1, delay = 0 } = options;
+  const { duration = 2.2, gain = 1, delay = 0, timbre, voice } = options;
   const step = duration / pitches.length;
 
   pitches.forEach((midi, index) => {
     playPitches([midi], {
+      timbre,
+      voice,
       // Un souffle de silence entre deux notes : c'est la reprise d'archet du
       // vent, et sans elle l'arpège se remet à sonner comme un accord.
       duration: step * 0.9,
@@ -534,12 +565,13 @@ function voice(
   peak: number,
   index: number,
   timbre: Timbre,
+  colour: string,
 ): void {
   if (timbre === "souffle") {
     blown(running, midi, start, duration, peak);
     return;
   }
-  plucked(running, midi, start, duration, peak, index, timbre);
+  plucked(running, midi, start, duration, peak, index, timbre, colour);
 }
 
 /**
@@ -558,8 +590,16 @@ function plucked(
   peak: number,
   index: number,
   timbre: "pince" | "frappe",
+  colour: string,
 ): void {
-  const key = `${timbre}:${midi}`;
+  // La voix de l'instrument s'il en a une, sinon celle du geste. Un instrument
+  // inconnu — une ligne sauvegardée avant qu'il n'existe — sonne donc comme
+  // une corde ordinaire plutôt que de rester muet.
+  const shape = INSTRUMENT_VOICES[colour] ?? STRING_VOICES[timbre];
+
+  // La couleur fait partie de la clé : sans elle, la première note d'un
+  // ukulélé resterait en cache et la guitare rejouerait le ukulélé.
+  const key = `${colour || timbre}:${midi}`;
   let buffer = buffers.get(key);
 
   if (!buffer) {
@@ -568,7 +608,7 @@ function plucked(
       // sur un `detune` de lecture : c'est la corde qui est mal accordée.
       frequency(midi) * 2 ** (detuneOf(midi, index) / 1200),
       ctx.sampleRate,
-      STRING_VOICES[timbre],
+      shape,
       midi * 2654435761,
     );
     buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);

@@ -76,6 +76,44 @@ export const STRING_VOICES: Record<"pince" | "frappe", StringVoice> = {
 };
 
 /**
+ * La voix propre à chaque instrument.
+ *
+ * Le geste ne suffit pas. Un ukulélé et une guitare se pincent tous les deux,
+ * et pourtant personne ne les confond : le nylon d'un ukulélé soprano est mou
+ * et sa corde est courte, elle s'éteint en moins d'une seconde ; l'acier d'une
+ * guitare sur une caisse trois fois plus grande sonne clair et traîne. Tant que
+ * les cinq instruments à cordes partageaient un seul réglage, **changer
+ * d'instrument sur une ligne ne s'entendait pas** — le sélecteur existait et ne
+ * servait à rien.
+ *
+ * Deux nombres suffisent à les séparer, et ce sont ceux que l'oreille écoute :
+ * combien de temps la note tient, et combien elle garde d'aigus.
+ */
+export const INSTRUMENT_VOICES: Record<string, StringVoice> = {
+  // Nylon, corde courte, petite caisse : clair à l'attaque et vite éteint.
+  ukulele: { seconds: 1.8, bright: 0.5, decay: 0.7, soft: 0.24, chorus: 0 },
+  "ukulele-low-g": {
+    seconds: 2.0,
+    bright: 0.5,
+    decay: 0.8,
+    soft: 0.24,
+    chorus: 0,
+  },
+  // Le baryton est plus grand et plus grave : il tient plus longtemps.
+  "ukulele-baritone": {
+    seconds: 2.4,
+    bright: 0.46,
+    decay: 1.05,
+    soft: 0.26,
+    chorus: 0,
+  },
+  // Acier sur grande caisse : le plus brillant et le plus long des cinq.
+  guitar: { seconds: 3.0, bright: 0.66, decay: 1.9, soft: 0.1, chorus: 0 },
+  // Nylon comme le ukulélé, mais six cordes et un manche plus long.
+  guitalele: { seconds: 2.2, bright: 0.54, decay: 1.0, soft: 0.2, chorus: 0 },
+};
+
+/**
  * La hauteur à laquelle le réglage de brillance vaut ce qui est écrit.
  *
  * En dessous, le filtre agit tel quel ; au-dessus, il s'adoucit d'autant que la

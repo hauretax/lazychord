@@ -117,9 +117,15 @@ export function CreateMelody({
               })
             }
           >
-            <option value="">Suivre</option>
+            {/* Chaque libellé se préfixe de « Son : ». Replié, un menu
+                n'affiche que l'option choisie — et « Suivre » posé à côté de
+                « Grave » ne disait à personne qu'il s'agissait de
+                l'instrument. Le préfixe rend la commande lisible sans
+                réclamer une étiquette de plus dans une barre déjà pleine. */}
+            <option value="">Son : comme l’app</option>
             {INSTRUMENTS.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
+                Son :{" "}
                 {candidate.family === candidate.variant
                   ? candidate.family
                   : `${candidate.family} ${candidate.variant}`}

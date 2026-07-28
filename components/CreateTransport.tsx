@@ -199,6 +199,7 @@ function sound(
     playPitches([event.midi], {
       delay,
       timbre: timbreOf(voice),
+      voice: voice.id,
       // Une croche à 90 est courte : sans plancher, elle ne s'entendrait pas.
       duration: Math.max(0.22, event.beats * perBeat * 0.95),
       gain: event.gain,
