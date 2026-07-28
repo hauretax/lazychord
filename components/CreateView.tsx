@@ -42,6 +42,7 @@ import { placeIn } from "@/lib/create.ts";
 import { download, readBytes, readText } from "@/lib/files.ts";
 import type { Instrument } from "@/lib/instruments.ts";
 import { lanesFromMidi, parseMidi, toMidi } from "@/lib/midi.ts";
+import { tabSheet } from "@/lib/tab-sheet.ts";
 import {
   fileName,
   parseProjectFile,
@@ -237,6 +238,20 @@ export function CreateView({
         : `${parsed.compositions.length} composition(s) ouverte(s).`,
     );
     track("creer", { geste: "projet-import" });
+  };
+
+  const savePdf = () => {
+    const written = download(
+      fileName(composition.name || UNTITLED, "pdf"),
+      tabSheet(composition, instrument),
+      "application/pdf",
+    );
+    say(
+      written
+        ? `Tablature ${instrument.family.toLowerCase()} enregistrée — accords, cordes, temps et paroles.`
+        : "Le téléchargement a été refusé par le navigateur.",
+    );
+    track("creer", { geste: "tablature" });
   };
 
   const saveMidi = () => {
@@ -916,8 +931,10 @@ export function CreateView({
           <h4 className="create__filestitle">Garder hors du navigateur</h4>
           <p className="create__fileshint">
             Le fichier de projet garde tout — paroles, degrés, instruments — et
-            se recharge à l’identique. Le MIDI s’ouvre dans n’importe quel
-            logiciel de musique, mais n’emporte que les notes.
+            se recharge à l’identique. La tablature est un PDF à poser sur un
+            pupitre : les accords, les cases corde par corde, les temps et les
+            paroles. Le MIDI s’ouvre dans n’importe quel logiciel de musique,
+            mais n’emporte que les notes.
           </p>
 
           <div className="create__filerow">
@@ -934,6 +951,14 @@ export function CreateView({
               onClick={() => projectInput.current?.click()}
             >
               Ouvrir un projet
+            </button>
+            <button
+              type="button"
+              className="create__toggle"
+              onClick={savePdf}
+              disabled={composition.steps.length === 0}
+            >
+              Tablature à imprimer
             </button>
             <button
               type="button"

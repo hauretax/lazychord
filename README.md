@@ -18,7 +18,8 @@ téléphone. Cinq vues, qu'on échange en haut à droite :
   on empile ce qu'on choisit en une grille à temps, on écrit des paroles et une
   ou plusieurs lignes de mélodie par-dessus, et on écoute. Chaque ligne choisit
   **son instrument** : le thème au saxophone pendant que la basse est à la
-  guitare. Tout s'enregistre en fichier de projet, et s'exporte en MIDI.
+  guitare. Tout s'enregistre en fichier de projet, s'imprime en **tablature**
+  et s'exporte en MIDI.
 
 Deux boutons dans la barre, à côté des onglets : **le son** (tout se joue, et
 tout se coupe d'un geste) et **l'accordeur**.
@@ -188,9 +189,37 @@ Tout sort par un bus commun et un limiteur, seul endroit d'où tenir le niveau
 quand deux accords se chevauchent. Le volume par note suit `1/√n` et non `1/n` :
 des voix indépendantes s'additionnent en *puissance*, pas en amplitude.
 
+### La tablature — `lib/tablature.ts`, `lib/pdf.ts`, `lib/tab-sheet.ts`
+
+Un écran ne se pose pas sur un lutrin. La feuille imprimable donne les accords,
+les **cases corde par corde**, les temps et les paroles, sur la portée que
+lisent réellement les guitaristes et les ukulélistes.
+
+Tout est calculé en **colonnes de caractères**, pas en points. Une tablature vit
+de son alignement vertical : un chiffre décalé d'un demi-caractère et on ne sait
+plus sur quel temps il tombe. En construisant chaque rangée comme une chaîne de
+même longueur, puis en la dessinant à chasse fixe au même endroit, l'alignement
+est vrai par construction — il n'y a rien à mesurer, donc rien à rater. Un test
+le verrouille.
+
+Le piège, c'est la **numérotation des cordes** : elle suit la place, jamais la
+hauteur. Sur un ukulélé sol aigu, la quatrième corde sonne plus haut que la
+troisième et la deuxième, et pourtant tout le monde l'écrit en bas. Trier par
+hauteur donnait une feuille acoustiquement logique que personne ne savait lire.
+
+Le doigté de chaque accord vient de la même conduite des voix que la lecture :
+la feuille et le haut-parleur disent la même chose.
+
+**Le PDF est écrit à la main.** Le format n'est que du texte, une liste d'objets
+et une table de leurs positions en octets ; les quatorze polices de base sont
+garanties présentes, donc il n'y a rien à embarquer — ni fichier de police, ni
+bibliothèque de plusieurs centaines de kilo-octets. Le test qui compte relit la
+table de références croisées et vérifie que chaque décalage tombe sur son
+objet : une erreur d'un seul octet, et le lecteur refuse tout le document.
+
 ### Sortir du navigateur — `lib/project-file.ts`, `lib/midi.ts`
 
-Deux formats, et la différence est dite à l'écran avant qu'on clique :
+Trois formats, et la différence est dite à l'écran avant qu'on clique :
 
 - le **fichier de projet** (JSON) garde tout — paroles, repères, degrés,
   tonalité, instrument de chaque ligne — et se recharge à l'identique ;
@@ -212,7 +241,7 @@ Un service worker écrit à la main, sans dépendance. Les fichiers de
 `/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
 les navigations passent par le réseau d'abord et retombent sur le cache.
 
-**Après un déploiement**, incrémente `CACHE` (`harmonia-v5` → `harmonia-v6`)
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v6` → `harmonia-v7`)
 pour purger l'ancien cache des visiteurs.
 
 **En développement, il ment.** Les fichiers de `/_next/static/` ne portent un
