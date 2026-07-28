@@ -13,7 +13,9 @@ import {
   newComposition,
   newLane,
   newStep,
+  noteEnd,
   parseComposition,
+  putNote,
   parseLibrary,
   rowFigure,
   rowNote,
@@ -192,8 +194,8 @@ test("la partition à jouer mêle les accords et les lignes, dans l'ordre", () =
   const composition = grid();
   const lane = newLane("thème");
   lane.notes = [
-    { at: 0, row: 0, shift: 0 },
-    { at: 9, row: 4, shift: 0 },
+    { at: 0, row: 0, shift: 0, length: 1 },
+    { at: 9, row: 4, shift: 0, length: 1 },
   ];
   composition.lanes = [lane];
 
@@ -231,13 +233,13 @@ test("une ligne coupée ne sonne pas, une note hors grille non plus", () => {
   const composition = grid();
   const muet = newLane("basse");
   muet.muted = true;
-  muet.notes = [{ at: 0, row: 0, shift: 0 }];
+  muet.notes = [{ at: 0, row: 0, shift: 0, length: 1 }];
 
   const debordant = newLane("thème");
   // La grille fait douze temps, soit vingt-quatre cases : la 40e est dehors.
   debordant.notes = [
-    { at: 40, row: 0, shift: 0 },
-    { at: 2, row: 1, shift: 0 },
+    { at: 40, row: 0, shift: 0, length: 1 },
+    { at: 2, row: 1, shift: 0, length: 1 },
   ];
 
   composition.lanes = [muet, debordant];
@@ -251,8 +253,8 @@ test("insérer un accord pousse les paroles et la mélodie avec lui", () => {
   const lane = newLane("thème");
   // Division 2 : la case 4 tombe sur le temps 2, la case 12 sur le temps 6.
   lane.notes = [
-    { at: 4, row: 0, shift: 0 },
-    { at: 12, row: 3, shift: 0 },
+    { at: 4, row: 0, shift: 0, length: 1 },
+    { at: 12, row: 3, shift: 0, length: 1 },
   ];
   composition.lanes = [lane];
   composition.texts = [
@@ -307,7 +309,7 @@ test("une composition se relit à l'identique", () => {
   composition.tempo = 132;
   composition.size = 4;
   composition.lanes = [newLane("basse", -1)];
-  composition.lanes[0].notes = [{ at: 3, row: 2, shift: -1 }];
+  composition.lanes[0].notes = [{ at: 3, row: 2, shift: -1, length: 1 }];
   composition.texts = [
     { at: 0, kind: "repere", text: "Couplet" },
     { at: 1, kind: "parole", text: "un" },
@@ -335,7 +337,9 @@ test("une composition se relit à l'identique", () => {
       ["G", "major", 4],
     ],
   );
-  assert.deepEqual(reread.lanes[0].notes, [{ at: 3, row: 2, shift: -1 }]);
+  assert.deepEqual(reread.lanes[0].notes, [
+    { at: 3, row: 2, shift: -1, length: 1 },
+  ]);
   assert.deepEqual(reread.texts, composition.texts);
 });
 
@@ -444,4 +448,118 @@ test("une composition neuve est vide, nommée et à sa tonalité", () => {
   assert.deepEqual(composition.lanes, []);
   assert.deepEqual(composition.texts, []);
   assert.deepEqual(eventsOf(composition), []);
+});
+
+/* ------------------------------------------------ La longueur d'une note */
+
+/**
+ * Une ligne de mélodie est monodique, et ça doit rester vrai quoi qu'on fasse.
+ *
+ * C'est la règle que la longueur des notes met en danger : allonger une note,
+ * c'est la faire empiéter sur les suivantes. Si on ne fait rien, deux notes se
+ * superposent et la ligne joue un intervalle — exactement ce que la grille
+ * prétend interdire, et ce qu'un saxophone ne sait même pas produire.
+ */
+test("une note allongée écarte celles qu'elle recouvre", () => {
+  const notes = [
+    { at: 0, row: 0, shift: 0, length: 1 },
+    { at: 2, row: 1, shift: 0, length: 1 },
+    { at: 4, row: 2, shift: 0, length: 1 },
+  ];
+
+  const held = putNote(notes, { at: 0, row: 0, shift: 0, length: 5 });
+
+  assert.deepEqual(
+    held.map((note) => `${note.at}:${note.length}`),
+    ["0:5"],
+    "les notes recouvertes devaient disparaître",
+  );
+
+  // Et rien ne se chevauche jamais, quelle que soit la longueur demandée.
+  for (const length of [1, 2, 3, 8, 16]) {
+    const after = putNote(notes, { at: 1, row: 3, shift: 0, length });
+    for (let i = 1; i < after.length; i++) {
+      assert.ok(
+        after[i].at > noteEnd(after[i - 1]),
+        `chevauchement avec une longueur de ${length}`,
+      );
+    }
+  }
+});
+
+test("une note qui précède est raccourcie, pas effacée", () => {
+  // On n'a pas demandé à la supprimer : seulement à écrire après elle. La
+  // perdre entièrement serait une punition sans rapport avec le geste.
+  const notes = [{ at: 0, row: 0, shift: 0, length: 8 }];
+  const after = putNote(notes, { at: 4, row: 2, shift: 0, length: 2 });
+
+  assert.equal(after.length, 2);
+  assert.deepEqual(
+    after.map((note) => `${note.at}:${note.length}`),
+    ["0:4", "4:2"],
+  );
+});
+
+test("une note tenue sonne le temps qu'on lui a donné", () => {
+  const base = newComposition("C", "Essai", "c1");
+  const composition = {
+    ...base,
+    division: 2,
+    steps: [newStep("C", "major", 4)],
+    lanes: [
+      {
+        ...newLane("thème"),
+        notes: [
+          { at: 0, row: 0, shift: 0, length: 4 },
+          { at: 4, row: 2, shift: 0, length: 1 },
+        ],
+      },
+    ],
+  };
+
+  const notes = eventsOf(composition).filter((event) => event.kind === "note");
+  // Quatre cases en croches font deux temps ; une case en fait un demi.
+  assert.deepEqual(
+    notes.map((event) => event.beats),
+    [2, 0.5],
+  );
+});
+
+test("une note tenue ne déborde pas de la grille", () => {
+  // Sans plafond, la note traînerait dans le vide — et en boucle, elle
+  // chevaucherait son propre recommencement.
+  const base = newComposition("C", "Essai", "c1");
+  const composition = {
+    ...base,
+    division: 2,
+    steps: [newStep("C", "major", 2)],
+    lanes: [
+      { ...newLane("thème"), notes: [{ at: 2, row: 0, shift: 0, length: 16 }] },
+    ],
+  };
+
+  const [note] = eventsOf(composition).filter((event) => event.kind === "note");
+  assert.equal(note.beat, 1);
+  assert.equal(note.beats, 1, "la note dépasse la fin de la grille");
+});
+
+test("une composition d'avant les durées se relit sans en perdre", () => {
+  // Le champ n'existait pas : son absence n'est pas une erreur, c'est une
+  // version antérieure, et la note y valait une case.
+  const raw = {
+    version: FORMAT,
+    name: "Ancienne",
+    key: "C",
+    size: 3,
+    tempo: 90,
+    bar: 4,
+    division: 2,
+    steps: [{ root: "C", type: "major", beats: 4 }],
+    lanes: [{ name: "thème", notes: [{ at: 0, row: 0, shift: 0 }] }],
+    texts: [],
+  };
+
+  const parsed = parseComposition(raw);
+  assert.ok(parsed, "composition refusée");
+  assert.equal(parsed!.lanes[0].notes[0].length, 1);
 });

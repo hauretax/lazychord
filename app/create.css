@@ -1009,3 +1009,84 @@
   font-size: 0.82rem;
   line-height: 1.55;
 }
+
+/* ------------------------------------------- Les notes tenues, et leur durée */
+
+/*
+ * Une note tenue est *une* note, pas une suite de notes.
+ *
+ * D'où la suppression du bord gauche sur les cases de prolongation : les cases
+ * se soudent visuellement, et l'œil lit un son qui dure là où il lisait quatre
+ * attaques. C'est la seule différence qui compte, et elle ne coûte qu'une règle.
+ */
+.create__cell[data-hold] {
+  border-left-color: transparent;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.create__cell[data-lead] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* La note qu'on tient : c'est elle que les boutons de longueur commandent, et
+   il faut le voir sans avoir à s'en souvenir. */
+.create__cell[data-picked] {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.create__lanelength {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.create__lengthlabel {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.create__lengths {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.create__length {
+  min-width: 2rem;
+  padding: 0.3rem 0.45rem;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.create__length:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.create__length[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* La valeur musicale, en clair : « 4 » ne veut rien dire tant qu'on ne sait pas
+   en quelle subdivision la grille est réglée. */
+.create__lengthwhat {
+  color: var(--muted);
+  font-size: 0.78rem;
+}

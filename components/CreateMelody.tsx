@@ -2,6 +2,7 @@
 
 import {
   MELODY_ROWS,
+  NOTE_LENGTHS,
   OCTAVES,
   intoBars,
   rowFigure,
@@ -12,6 +13,7 @@ import {
   totalBeats,
   type Composition,
   type Lane,
+  type MelodyNote,
 } from "@/lib/composition.ts";
 import { INSTRUMENTS } from "@/lib/instruments.ts";
 import {
@@ -28,9 +30,13 @@ export interface CreateMelodyProps {
   pencil: number;
   /** La case qui sonne, en subdivisions, ou `null` à l'arrêt. */
   playingCell: number | null;
+  /** La note qu'on tient, par sa case d'attaque, ou `null`. */
+  picked: number | null;
   onLane: (lane: Lane) => void;
   onRemove: () => void;
   onPlace: (at: number, row: number) => void;
+  /** Donner à la note tenue une nouvelle longueur, en cases. */
+  onLength: (at: number, length: number) => void;
 }
 
 /**
@@ -58,9 +64,11 @@ export function CreateMelody({
   lane,
   pencil,
   playingCell,
+  picked,
   onLane,
   onRemove,
   onPlace,
+  onLength,
 }: CreateMelodyProps) {
   const { key, division } = composition;
   const total = totalBeats(composition.steps);
@@ -88,7 +96,23 @@ export function CreateMelody({
     { length: MELODY_ROWS },
     (_, row) => rowPitch(key, row) % 12,
   );
-  const written = new Map(lane.notes.map((note) => [note.at, note]));
+  /*
+   * Chaque case sait quelle note l'occupe, et si elle en est le début.
+   *
+   * Une note tenue couvre plusieurs cases : sans cette carte, seule la case
+   * d'attaque serait allumée et une blanche ressemblerait à une croche suivie
+   * de silence — c'est-à-dire au contraire de ce qu'elle est.
+   */
+  /** La note qu'on tient, s'il y en a une dans cette ligne. */
+  const held = picked === null ? null : lane.notes.find((n) => n.at === picked);
+
+  const written = new Map<number, { note: MelodyNote; head: boolean }>();
+  for (const note of lane.notes) {
+    const span = Math.max(1, note.length);
+    for (let step = 0; step < span && note.at + step < cells; step++) {
+      written.set(note.at + step, { note, head: step === 0 });
+    }
+  }
 
   return (
     <section className="create__lane" aria-label={`Ligne ${lane.name}`}>
@@ -197,16 +221,32 @@ export function CreateMelody({
               </span>
               {Array.from({ length: cells }, (_, at) => {
                 const beat = Math.floor(at / division);
-                const note = written.get(at);
+                const held = written.get(at);
+                const note = held?.note;
                 const on = note?.row === row;
+                // Une case tenue se distingue de l'attaque : elle ne porte ni
+                // altération ni bord gauche, et l'oreille du lecteur y voit un
+                // son qui dure plutôt qu'un son de plus.
+                const tail = on && !held!.head;
                 return (
                   <button
                     key={at}
                     type="button"
                     className="create__cell"
                     data-on={on || undefined}
+                    data-hold={tail || undefined}
+                    /* L'attaque d'une note qui se prolonge, et elle seule : deux
+                       notes d'une case posées côte à côte se soudaient sinon, et
+                       ressemblaient trait pour trait à une seule note tenue. */
+                    data-lead={
+                      (on && !tail && Math.max(1, note!.length) > 1) ||
+                      undefined
+                    }
+                    data-picked={
+                      (on && picked === note!.at && !tail) || undefined
+                    }
                     data-shift={
-                      on && note!.shift !== 0 ? note!.shift : undefined
+                      on && !tail && note!.shift !== 0 ? note!.shift : undefined
                     }
                     data-chord={tones[beat]?.has(rows[row]) || undefined}
                     data-beat={at % division === 0 || undefined}
@@ -224,7 +264,7 @@ export function CreateMelody({
                     )}
                     onClick={() => onPlace(at, row)}
                   >
-                    {on && note!.shift !== 0
+                    {on && !tail && note!.shift !== 0
                       ? note!.shift > 0
                         ? "♯"
                         : "♭"
@@ -237,13 +277,75 @@ export function CreateMelody({
         })}
       </div>
 
+      {/*
+        La longueur de la note qu'on tient.
+
+        Elle n'apparaît qu'une note choisie, et non en permanence : une rangée
+        de boutons inertes sous chaque ligne dirait qu'on peut faire quelque
+        chose là où il n'y a rien à faire. Le vocabulaire est celui de la durée
+        d'un accord, juste au-dessus — même geste, même endroit.
+      */}
+      {held && (
+        <div className="create__lanelength">
+          <span className="create__lengthlabel">Longueur</span>
+          <div
+            className="create__lengths"
+            role="group"
+            aria-label="Longueur de la note"
+          >
+            {NOTE_LENGTHS.map((length) => (
+              <button
+                key={length}
+                type="button"
+                className="create__length"
+                aria-pressed={Math.max(1, held.length) === length}
+                aria-label={lengthLabel(length, division)}
+                onClick={() => onLength(held.at, length)}
+              >
+                {length}
+              </button>
+            ))}
+          </div>
+          <span className="create__lengthwhat">
+            {lengthLabel(Math.max(1, held.length), division)}
+          </span>
+        </div>
+      )}
+
       <p className="create__lanehint">
         Crayon <strong>{pencil === 0 ? "♮" : pencil > 0 ? "♯" : "♭"}</strong> —
         les cases claires sont les notes de l’accord qui sonne : elles se
-        posent, les autres se traversent.
+        posent, les autres se traversent. Touche une note pour la tenir, puis
+        règle sa longueur ; touche-la une seconde fois pour l’effacer.
       </p>
     </section>
   );
+}
+
+/**
+ * La durée en toutes lettres.
+ *
+ * Un chiffre de cases ne dit rien à personne : « 4 » vaut une noire en croches
+ * et une blanche en doubles. On donne donc la valeur musicale, qui elle ne
+ * dépend pas du réglage de la grille.
+ */
+function lengthLabel(length: number, division: number): string {
+  const beats = length / Math.max(1, division);
+  const names: Record<string, string> = {
+    "0.25": "double croche",
+    "0.5": "croche",
+    "0.75": "croche pointée",
+    "1": "noire",
+    "1.5": "noire pointée",
+    "2": "blanche",
+    "3": "blanche pointée",
+    "4": "ronde",
+  };
+  const name = names[String(beats)];
+  // La virgule décimale, et non le point : « 0.5 temps » n'est pas du français.
+  const temps =
+    beats === 1 ? "1 temps" : `${beats.toLocaleString("fr-FR")} temps`;
+  return name ? `${name}, ${temps}` : temps;
 }
 
 const OCTAVE_LABELS: Record<number, string> = {

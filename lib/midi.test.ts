@@ -30,10 +30,10 @@ function song(): Composition {
         ...newLane("thème"),
         instrumentId: "sax-alto",
         notes: [
-          { at: 0, row: 0, shift: 0 },
-          { at: 2, row: 2, shift: 0 },
-          { at: 4, row: 4, shift: 0 },
-          { at: 7, row: 6, shift: -1 },
+          { at: 0, row: 0, shift: 0, length: 1 },
+          { at: 2, row: 2, shift: 0, length: 1 },
+          { at: 4, row: 4, shift: 0, length: 1 },
+          { at: 7, row: 6, shift: -1, length: 1 },
         ],
       },
     ],
@@ -173,7 +173,7 @@ test("les longueurs variables se relisent au-delà d'un octet", () => {
   const far: Composition = {
     ...base,
     steps: Array.from({ length: 40 }, () => newStep("C", "major", 4)),
-    lanes: [{ ...newLane("loin"), notes: [{ at: 300, row: 3, shift: 0 }] }],
+    lanes: [{ ...newLane("loin"), notes: [{ at: 300, row: 3, shift: 0, length: 1 }] }],
   };
 
   const file = parseMidi(toMidi(far, GUITAR))!;

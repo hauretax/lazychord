@@ -25,8 +25,8 @@ function song(): Composition {
         muted: true,
         octave: 1,
         notes: [
-          { at: 0, row: 0, shift: 0 },
-          { at: 5, row: 4, shift: 1 },
+          { at: 0, row: 0, shift: 0, length: 1 },
+          { at: 5, row: 4, shift: 1, length: 1 },
         ],
       },
     ],

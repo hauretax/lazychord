@@ -8,7 +8,7 @@
  * Changer CACHE invalide tout l'ancien cache : c'est le bouton "je viens de
  * déployer une nouvelle version".
  */
-const CACHE = "harmonia-v8";
+const CACHE = "harmonia-v9";
 
 /** Le strict nécessaire pour afficher quelque chose hors-ligne dès la 1re visite. */
 const SHELL = ["/", "/manifest.webmanifest"];

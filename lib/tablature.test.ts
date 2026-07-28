@@ -33,8 +33,8 @@ function song(): Composition {
       {
         ...newLane("thème"),
         notes: [
-          { at: 0, row: 0, shift: 0 },
-          { at: 2, row: 1, shift: 0 },
+          { at: 0, row: 0, shift: 0, length: 1 },
+          { at: 2, row: 1, shift: 0, length: 1 },
         ],
       },
     ],

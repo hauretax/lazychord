@@ -94,6 +94,63 @@ export interface MelodyNote {
   row: number;
   /** Une altération ponctuelle : -1 bémol, 0 rien, +1 dièse. */
   shift: number;
+  /**
+   * Sa durée, en cases.
+   *
+   * Une note valait une case, et la seule façon d'en allonger une était de
+   * changer la subdivision de toute la grille — c'est-à-dire de changer aussi
+   * toutes les autres. On ne pouvait donc écrire ni une blanche au milieu de
+   * croches, ni la moindre note tenue : le défaut le plus limitant de
+   * l'atelier.
+   */
+  length: number;
+}
+
+/** Le nombre de cases qu'on peut donner à une note. */
+export const NOTE_LENGTHS = [1, 2, 3, 4, 6, 8, 12, 16];
+
+/** La dernière case qu'occupe une note. */
+export function noteEnd(note: MelodyNote): number {
+  return note.at + Math.max(1, note.length) - 1;
+}
+
+/**
+ * Pose une note dans une ligne, en écartant ce qu'elle recouvre.
+ *
+ * Une ligne de mélodie est **monodique** : deux notes ne peuvent pas s'y
+ * superposer, et une note qu'on allonge doit donc manger celles qu'elle
+ * rattrape. Sans cette règle, une note tenue passerait par-dessus les
+ * suivantes et l'on entendrait un accord sur une ligne qui n'en joue pas —
+ * exactement ce que la grille prétend interdire.
+ */
+export function putNote(notes: MelodyNote[], fresh: MelodyNote): MelodyNote[] {
+  const from = fresh.at;
+  const to = noteEnd(fresh);
+
+  const kept: MelodyNote[] = [];
+
+  for (const note of notes) {
+    // Entièrement avant, ou entièrement après : rien à lui faire.
+    if (noteEnd(note) < from || note.at > to) {
+      kept.push(note);
+      continue;
+    }
+
+    /*
+     * Celle qui commence avant et déborde sur la nouvelle est **raccourcie**,
+     * pas effacée : on n'a pas demandé à la supprimer, seulement à écrire
+     * après elle. Le tri qui la retirait d'abord pour la retailler ensuite la
+     * perdait pour de bon — elle n'était plus là quand venait la retaille.
+     */
+    if (note.at < from) {
+      kept.push({ ...note, length: from - note.at });
+      continue;
+    }
+
+    // Celle qui commence *dans* la nouvelle disparaît : on a écrit par-dessus.
+  }
+
+  return [...kept, fresh].sort((a, b) => a.at - b.at);
 }
 
 export interface Lane {
@@ -416,7 +473,10 @@ export function eventsOf(composition: Composition): SoundEvent[] {
       events.push({
         kind: "note",
         beat: at,
-        beats: 1 / cells,
+        // Une note tenue sonne le temps qu'on lui a donné, mais jamais au-delà
+        // de la fin de la grille : elle traînerait dans le vide, et la boucle
+        // la ferait chevaucher son propre recommencement.
+        beats: Math.min(Math.max(1, note.length), (total - at) * cells) / cells,
         midi: rowPitch(key, note.row, note.shift, lane.octave),
         gain: lane.gain,
         instrumentId: lane.instrumentId,
@@ -516,7 +576,17 @@ function parseNote(raw: unknown): MelodyNote[] {
   const at = Math.round(asNumber(raw.at, -1));
   const row = Math.round(asNumber(raw.row, -1));
   if (at < 0 || row < 0 || row >= MELODY_ROWS) return [];
-  return [{ at, row, shift: clamp(Math.round(asNumber(raw.shift, 0)), -1, 1) }];
+  return [
+    {
+      at,
+      row,
+      shift: clamp(Math.round(asNumber(raw.shift, 0)), -1, 1),
+      // Une composition écrite avant que les notes aient une durée n'en porte
+      // pas : elle retombe sur une case, ce qu'elle valait alors. Le champ
+      // absent n'est pas une erreur, c'est une version antérieure.
+      length: Math.max(1, Math.round(asNumber(raw.length, 1))),
+    },
+  ];
 }
 
 function parseText(raw: unknown): Annotation[] {
@@ -553,6 +623,7 @@ export function toStored(composition: Composition): unknown {
         at: note.at,
         row: note.row,
         shift: note.shift,
+        length: note.length,
       })),
     })),
     texts: composition.texts.map((text) => ({

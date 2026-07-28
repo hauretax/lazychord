@@ -18,7 +18,8 @@ téléphone. Cinq vues, qu'on échange en haut à droite :
   on empile ce qu'on choisit en une grille à temps, on écrit des paroles et une
   ou plusieurs lignes de mélodie par-dessus, et on écoute. Chaque ligne choisit
   **son instrument** : le thème au saxophone pendant que la basse est à la
-  guitare. Tout s'enregistre en fichier de projet, s'imprime en **tablature**
+  guitare, et **chaque note sa durée** — croche, blanche, ronde, indépendamment
+  des autres. Tout s'enregistre en fichier de projet, s'imprime en **tablature**
   et s'exporte en MIDI.
 
 Deux boutons dans la barre, à côté des onglets : **le son** (tout se joue, et
@@ -241,7 +242,7 @@ Un service worker écrit à la main, sans dépendance. Les fichiers de
 `/_next/static/` portent un hachage dans leur nom, donc le cache fait autorité ;
 les navigations passent par le réseau d'abord et retombent sur le cache.
 
-**Après un déploiement**, incrémente `CACHE` (`harmonia-v7` → `harmonia-v8`)
+**Après un déploiement**, incrémente `CACHE` (`harmonia-v8` → `harmonia-v9`)
 pour purger l'ancien cache des visiteurs.
 
 **En développement, il ment.** Les fichiers de `/_next/static/` ne portent un
@@ -321,8 +322,8 @@ faire.
 
 Transposer une grille quand on change de tonalité (aujourd'hui les accords
 restent en place et ce qui sort de la tonalité est signalé — honnête, mais on
-voudra le bouton). Les notes tenues dans la mélodie : une case y vaut une note,
-et la durée ne se règle que par la subdivision. L'accordeur au micro pour les
-vents, qui réclame une cible chromatique au lieu de la corde la plus proche. Le
-reste de la famille des saxophones, qui ne coûterait que trois lignes — le
-doigté est le même, seule la transposition change.
+voudra le bouton). L'accordeur au micro pour les vents, qui réclame une cible
+chromatique au lieu de la corde la plus proche. Le reste de la famille des
+saxophones, qui ne coûterait que trois lignes — le doigté est le même, seule la
+transposition change. Les liaisons et les silences écrits, que la tablature
+saurait alors dessiner.

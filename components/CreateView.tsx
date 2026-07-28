@@ -28,6 +28,8 @@ import {
   newComposition,
   newLane,
   newStep,
+  noteEnd,
+  putNote,
   readLibrary,
   rowPitch,
   shiftAfter,
@@ -121,6 +123,8 @@ export function CreateView({
   const [showText, setShowText] = useState(true);
   /** Ce qu'on s'apprête à détruire : rien ne se perd sans un second geste. */
   const [pending, setPending] = useState<string | null>(null);
+  /** La note qu'on tient — celle dont on règle la longueur. */
+  const [held, setHeld] = useState<{ lane: string; at: number } | null>(null);
 
   const composition = items.find((item) => item.id === currentId) ?? items[0];
   const transport = useTransport(composition, instrument);
@@ -450,10 +454,40 @@ export function CreateView({
 
   const placeNote = (lane: Lane, cell: number, row: number) => {
     unlock();
-    const already = lane.notes.find((note) => note.at === cell);
-    const erase = already?.row === row && already.shift === pencil;
 
-    if (!erase) {
+    /*
+     * La case appartient peut-être à une note tenue commencée avant elle : on
+     * cherche donc celle qui *couvre* la case, et pas seulement celle qui y
+     * commence. Sans ça, toucher le milieu d'une blanche y écrirait une
+     * seconde note par-dessus.
+     */
+    const already = lane.notes.find(
+      (note) => note.at <= cell && noteEnd(note) >= cell,
+    );
+    const same = already?.row === row && already.shift === pencil;
+
+    /*
+     * Trois gestes sur la même case, et l'ordre compte.
+     *
+     * Toucher une note qu'on ne tient pas la **choisit** — c'est ce qui donne
+     * accès à sa longueur. La toucher une seconde fois l'**efface**. C'est le
+     * « rien ne se perd sans un second geste » déjà en vigueur pour les
+     * suppressions ailleurs dans l'app, et ça évite d'inventer un mode.
+     */
+    if (already && same) {
+      if (held?.lane === lane.id && held.at === already.at) {
+        setHeld(null);
+        changeLane({
+          ...lane,
+          notes: lane.notes.filter((note) => note.at !== already.at),
+        });
+        return;
+      }
+      setHeld({ lane: lane.id, at: already.at });
+      return;
+    }
+
+    {
       /*
        * L'aperçu sonne sur l'instrument de la ligne, comme la lecture.
        *
@@ -476,14 +510,26 @@ export function CreateView({
       });
     }
 
+    // La note neuve garde la longueur de celle qu'elle remplace : changer de
+    // degré sur une blanche ne doit pas la ramener à une croche.
+    const fresh = {
+      at: cell,
+      row,
+      shift: pencil,
+      length: already?.at === cell ? Math.max(1, already.length) : 1,
+    };
+
+    setHeld({ lane: lane.id, at: cell });
+    changeLane({ ...lane, notes: putNote(lane.notes, fresh) });
+  };
+
+  /** Donner une longueur à la note tenue. */
+  const setNoteLength = (lane: Lane, at: number, length: number) => {
+    const note = lane.notes.find((candidate) => candidate.at === at);
+    if (!note) return;
     changeLane({
       ...lane,
-      notes: erase
-        ? lane.notes.filter((note) => note.at !== cell)
-        : [
-            ...lane.notes.filter((note) => note.at !== cell),
-            { at: cell, row, shift: pencil },
-          ],
+      notes: putNote(lane.notes, { ...note, length: Math.max(1, length) }),
     });
   };
 
@@ -740,6 +786,8 @@ export function CreateView({
                         ask(`ligne-${lane.id}`, () => removeLane(lane.id))
                       }
                       onPlace={(cell, row) => placeNote(lane, cell, row)}
+                      picked={held?.lane === lane.id ? held.at : null}
+                      onLength={(at, length) => setNoteLength(lane, at, length)}
                     />
                   ))}
                 {showText && (

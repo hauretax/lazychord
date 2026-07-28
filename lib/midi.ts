@@ -275,7 +275,9 @@ function laneMoments(
       velocity: Math.max(1, Math.round(lane.gain * 100)),
     });
     moments.push({
-      tick: Math.round((beat + 1 / cells) * perBeat),
+      // La durée écrite, et non une case : c'est tout l'intérêt d'avoir donné
+      // une longueur aux notes, et un logiciel de musique la lira telle quelle.
+      tick: Math.round((beat + Math.max(1, note.length) / cells) * perBeat),
       status: 0x80,
       midi,
       velocity: 0,
@@ -476,7 +478,7 @@ export function lanesFromMidi(
   key: string,
   division: number,
 ): ImportReport {
-  const cells = Math.max(1, division);
+  const cellsPerBeat = Math.max(1, division);
   const lanes: Lane[] = [];
   let approximated = 0;
   let dropped = 0;
@@ -490,7 +492,7 @@ export function lanesFromMidi(
     for (const note of track.notes) {
       // La case la plus proche, et non celle d'avant : une note jouée un
       // cheveu en retard appartient au temps qu'elle vise, pas au précédent.
-      const at = Math.round((note.tick / file.ticks) * cells);
+      const at = Math.round((note.tick / file.ticks) * cellsPerBeat);
       if (at < 0) continue;
 
       const placed = nearestRow(table, note.midi);
@@ -513,7 +515,14 @@ export function lanesFromMidi(
       }
 
       taken.add(at);
-      notes.push({ at, row: placed.row, shift: placed.shift });
+      // La durée du fichier, arrondie à la case la plus proche — et jamais
+      // moins d'une. Une note d'une milliseconde n'est pas une note, c'est un
+      // artefact de quantification.
+      const held = Math.max(
+        1,
+        Math.round((note.length / file.ticks) * cellsPerBeat),
+      );
+      notes.push({ at, row: placed.row, shift: placed.shift, length: held });
     }
 
     if (notes.length === 0) continue;
