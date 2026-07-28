@@ -19,7 +19,7 @@ import {
   useTransport,
 } from "@/components/CreateTransport.tsx";
 import { track } from "@/lib/analytics.ts";
-import { playChord, playPitches, unlock } from "@/lib/audio.ts";
+import { playChord, playPitches, timbreOf, unlock } from "@/lib/audio.ts";
 import {
   BEAT_CHOICES,
   FIRST_ID,
@@ -40,7 +40,7 @@ import {
 } from "@/lib/composition.ts";
 import { placeIn } from "@/lib/create.ts";
 import { download, readBytes, readText } from "@/lib/files.ts";
-import type { Instrument } from "@/lib/instruments.ts";
+import { instrumentById, type Instrument } from "@/lib/instruments.ts";
 import { lanesFromMidi, parseMidi, toMidi } from "@/lib/midi.ts";
 import { tabSheet } from "@/lib/tab-sheet.ts";
 import {
@@ -143,6 +143,18 @@ export function CreateView({
       setItems(stored.items);
       setCurrentId(id);
       const open = stored.items.find((item) => item.id === id);
+
+      /*
+       * Une composition qui a des lignes de mélodie les montre d'emblée.
+       *
+       * La bande était repliée à chaque chargement, et il fallait rouvrir
+       * « Mélodie » avant de voir son propre travail — un écran qui dit « tu
+       * n'as rien écrit » alors que tout est là. Le pli n'a de sens que pour
+       * une grille qui n'en a pas encore : c'est le contenu qui décide, pas
+       * un réglage par défaut.
+       */
+      if (open && open.lanes.length > 0) setShowMelody(true);
+
       if (open && !realigned) {
         realigned = true;
         try {
@@ -442,9 +454,25 @@ export function CreateView({
     const erase = already?.row === row && already.shift === pencil;
 
     if (!erase) {
+      /*
+       * L'aperçu sonne sur l'instrument de la ligne, comme la lecture.
+       *
+       * Il l'ignorait, et retombait donc sur la corde pincée par défaut : on
+       * posait une note sur une ligne de saxophone et on entendait un ukulélé.
+       * Deux chemins menaient au son — celui-ci et le transport — et un seul
+       * savait de quel instrument il s'agissait. C'est le pire des deux cas :
+       * le réglage marchait vraiment, mais le geste par lequel on le vérifie
+       * disait le contraire.
+       */
+      const voice = lane.instrumentId
+        ? instrumentById(lane.instrumentId)
+        : instrument;
+
       playPitches([rowPitch(composition.key, row, pencil, lane.octave)], {
         duration: 0.6,
         gain: Math.max(0.3, lane.gain),
+        timbre: timbreOf(voice),
+        voice: voice.id,
       });
     }
 
@@ -483,6 +511,9 @@ export function CreateView({
     setSelected(null);
     const target = items.find((item) => item.id === id);
     if (target) {
+      // Même règle qu'au chargement : une composition qui a des lignes les
+      // montre. En ouvrir une et ne pas voir sa mélodie serait déroutant.
+      if (target.lanes.length > 0) setShowMelody(true);
       try {
         onChangeTonic(circleIndexOf(target.key), target.key);
       } catch {
