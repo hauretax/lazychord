@@ -1084,6 +1084,47 @@
   font-weight: 600;
 }
 
+/* Toutes les cases où la note qu'on tient se trouve.
+
+   La grille parle en degrés, la feuille en cases — et elle en choisissait une
+   sans dire qu'il y en avait d'autres. Elles sont donc là, celle qui sera
+   imprimée en évidence : c'est le réglage « Position » qui la déplace. */
+.create__places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.create__place {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Celle que la tablature écrira. Les autres restent lisibles : ce sont de
+   vraies positions, pas des repoussoirs. */
+.create__place[data-printed] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.create__placestring {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 400;
+}
+
 /* La valeur musicale, en clair : « 4 » ne veut rien dire tant qu'on ne sait pas
    en quelle subdivision la grille est réglée. */
 .create__lengthwhat {

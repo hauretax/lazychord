@@ -2,9 +2,15 @@
 
 import { Fretboard } from "@/components/Fretboard.tsx";
 import { Keyboard } from "@/components/Keyboard.tsx";
+import { FRETS, Neck } from "@/components/Neck.tsx";
 import { SaxChart } from "@/components/SaxChart.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
-import { noteOnFretboard, shapesFor } from "@/lib/shapes.ts";
+import {
+  FRET_COUNT,
+  noteOnFretboard,
+  positionsOfNote,
+  shapesFor,
+} from "@/lib/shapes.ts";
 import {
   chordDegrees,
   chordNotes,
@@ -47,6 +53,22 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         : [noteOnFretboard(instrument, picked.note)];
 
   const title = picked.kind === "chord" ? picked.name : formatNote(picked.note);
+
+  /*
+   * Les autres endroits où la même note se joue.
+   *
+   * Le petit diagramme ne montre que les cinq premières cases : c'est la
+   * fenêtre d'un doigté d'accord, pas celle d'un manche. La note s'y trouve une
+   * fois par corde au plus, et l'app disait donc « voilà où elle est » en n'en
+   * montrant qu'un tiers. On compte ce qui manque, et on l'ouvre à la demande —
+   * replié, parce qu'un manche entier volerait la vedette au geste immédiat.
+   */
+  const elsewhere =
+    picked.kind === "note" && !keyboard && !wind
+      ? positionsOfNote(instrument, picked.note, FRETS).filter(
+          (place) => place.fret > FRET_COUNT,
+        ).length
+      : 0;
 
   // Le rôle de chaque note : c'est la quinte diminuée qui fait le diminué, et la
   // septième mineure qui fait la dominante. Deux accords peuvent partager leurs
@@ -126,6 +148,26 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
         )}
       </div>
 
+      {elsewhere > 0 && picked.kind === "note" && (
+        <details className="peek__more">
+          <summary className="peek__summary">
+            {elsewhere === 1
+              ? "+ 1 autre position"
+              : `+ ${elsewhere} autres positions`}
+          </summary>
+          {/* Le manche entier, à l'horizontale : une seule note y est allumée,
+              partout où elle tombe. C'est le même dessin que celui d'une gamme,
+              et pour cause — une note est une gamme d'une note. */}
+          <Neck
+            instrument={instrument}
+            scale={[picked.note]}
+            degrees={["1"]}
+            labels="note"
+            caption={`${frenchName(picked.note)}, partout où il tombe dans les douze premières cases`}
+          />
+        </details>
+      )}
+
       {roles ? (
         <ol className="roles">
           {roles.map((degree) => (
@@ -147,7 +189,9 @@ export function FretPeek({ instrument, picked, onClose }: FretPeekProps) {
             ? "Sa touche, sur chaque octave."
             : wind
               ? "Son doigté — écrit d’un côté, entendu de l’autre."
-              : "Toutes ses positions dans les cinq premières cases."}
+              : elsewhere > 0
+                ? "Ses positions dans les cinq premières cases — il y en a d’autres plus haut."
+                : "Toutes ses positions dans les cinq premières cases."}
         </p>
       )}
     </aside>

@@ -15,7 +15,8 @@ import {
   type Lane,
   type MelodyNote,
 } from "@/lib/composition.ts";
-import { INSTRUMENTS } from "@/lib/instruments.ts";
+import { INSTRUMENTS, type Instrument } from "@/lib/instruments.ts";
+import { positionInHand, positionsOfPitch } from "@/lib/shapes.ts";
 import {
   chordPitchClasses,
   chordTypeById,
@@ -26,6 +27,10 @@ import {
 export interface CreateMelodyProps {
   composition: Composition;
   lane: Lane;
+  /** L'instrument qui joue cette ligne : c'est lui qui a un manche, ou non. */
+  instrument: Instrument;
+  /** La case où se tient la main, celle que la tablature imprimera. */
+  hand: number;
   /** L'altération que pose le crayon : -1, 0 ou +1. */
   pencil: number;
   /** La case qui sonne, en subdivisions, ou `null` à l'arrêt. */
@@ -62,6 +67,8 @@ export interface CreateMelodyProps {
 export function CreateMelody({
   composition,
   lane,
+  instrument,
+  hand,
   pencil,
   playingCell,
   picked,
@@ -105,6 +112,24 @@ export function CreateMelody({
    */
   /** La note qu'on tient, s'il y en a une dans cette ligne. */
   const held = picked === null ? null : lane.notes.find((n) => n.at === picked);
+
+  /*
+   * Où la note qu'on tient se pose sur le manche — à *tous* les endroits.
+   *
+   * La grille parle en degrés, ce qui est sa force : on compose dans une
+   * tonalité, pas dans des cases. Mais la feuille qui sort de là, elle, doit
+   * choisir une case, et elle en choisissait une sans jamais dire qu'il y en
+   * avait quatre autres. Les voilà, avec celle que la tablature retiendra —
+   * c'est le réglage « position » qui la déplace.
+   */
+  const places =
+    held && instrument.kind === "fretted"
+      ? positionsOfPitch(
+          instrument,
+          rowPitch(key, held.row, held.shift, lane.octave),
+        )
+      : [];
+  const printed = positionInHand(places, hand);
 
   const written = new Map<number, { note: MelodyNote; head: boolean }>();
   for (const note of lane.notes) {
@@ -308,6 +333,31 @@ export function CreateMelody({
           </div>
           <span className="create__lengthwhat">
             {lengthLabel(Math.max(1, held.length), division)}
+          </span>
+        </div>
+      )}
+
+      {held && places.length > 0 && (
+        <div className="create__lanelength">
+          <span className="create__lengthlabel">Sur le manche</span>
+          <ul className="create__places">
+            {places.map((place) => (
+              <li
+                key={`${place.string}-${place.fret}`}
+                className="create__place"
+                data-printed={place === printed || undefined}
+              >
+                {place.fret === 0 ? "à vide" : `case ${place.fret}`}
+                <span className="create__placestring">
+                  corde {instrument.strings.length - place.string}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <span className="create__lengthwhat">
+            {places.length === 1
+              ? "le seul endroit du manche"
+              : `${places.length} endroits — la tablature imprime le premier à partir de la position choisie`}
           </span>
         </div>
       )}

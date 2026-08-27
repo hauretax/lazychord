@@ -5,7 +5,8 @@ import { useState } from "react";
 import { ChordDiagram } from "@/components/ChordDiagram.tsx";
 import type { Instrument } from "@/lib/instruments.ts";
 import { saxophoneFor } from "@/lib/saxophone.ts";
-import { shapesFor } from "@/lib/shapes.ts";
+import { shapesFor, shapesFrom } from "@/lib/shapes.ts";
+import { HAND_POSITIONS } from "@/lib/tablature.ts";
 import {
   CHORD_TYPES,
   FAMILY_LABELS,
@@ -44,8 +45,18 @@ export interface InstrumentViewProps {
 
 export function InstrumentView({ instrument, tonic }: InstrumentViewProps) {
   const [typeId, setTypeId] = useState("major");
+  /**
+   * La case à partir de laquelle on veut voir les accords.
+   *
+   * Le même accord se joue en bas et en haut du manche, et ce n'est pas le même
+   * accord à l'oreille : plus haut, c'est plus serré, plus clair, ça se pose sur
+   * une voix sans lui marcher dessus. L'app montrait toujours le bas — pas par
+   * choix, par défaut. Ici on demande, et le doigté qui répond passe en tête.
+   */
+  const [hand, setHand] = useState(0);
   const type = chordTypeById(typeId);
   const chords = diatonicChords(tonic);
+  const fretted = instrument.kind === "fretted";
   const sax =
     instrument.kind === "wind"
       ? saxophoneFor(instrument.transpose ?? 0)
@@ -66,16 +77,44 @@ export function InstrumentView({ instrument, tonic }: InstrumentViewProps) {
             {sax &&
               ` ${sax.name} en ${sax.key} : ce qui est écrit sonne ${sax.sounds}, et un accord s’y joue en arpège.`}
           </p>
+
+          {/* Ça n'a de sens que sur un manche : un piano n'a pas de case, et un
+              vent joue la note qu'il joue, où qu'il en soit de sa tessiture. */}
+          {fretted && (
+            <label className="instrument__from">
+              <span className="instrument__fromlabel">Depuis la case</span>
+              <select
+                className="instrument__select"
+                value={hand}
+                onChange={(event) => setHand(Number(event.target.value))}
+              >
+                {HAND_POSITIONS.map((fret) => (
+                  <option key={fret} value={fret}>
+                    {fret === 0 ? "le sillet" : `${fret}e`}
+                  </option>
+                ))}
+              </select>
+              <span className="instrument__fromwhat">
+                {hand === 0
+                  ? "les doigtés d’usage, du plus courant au moins évident"
+                  : `à partir de la ${hand}e case d’abord, et à défaut les plus hauts du manche`}
+              </span>
+            </label>
+          )}
         </header>
         <div className="grid">
           {chords.map((chord) => (
             <ChordCard
-              key={chord.roman}
+              // La case change l'ordre des doigtés : la carte repart de son
+              // premier plutôt que de garder le rang qu'on regardait, qui ne
+              // désigne plus la même position.
+              key={`${chord.roman}-${hand}`}
               instrument={instrument}
               root={chord.root}
               type={chord.type}
               name={chord.symbol}
               degree={chord.roman}
+              hand={hand}
             />
           ))}
         </div>
@@ -118,11 +157,12 @@ export function InstrumentView({ instrument, tonic }: InstrumentViewProps) {
         <div className="grid">
           {ROOTS.map((root) => (
             <ChordCard
-              key={root}
+              key={`${root}-${hand}`}
               instrument={instrument}
               root={root}
               type={type}
               name={formatNote(root) + type.suffix}
+              hand={hand}
             />
           ))}
         </div>
@@ -137,10 +177,19 @@ interface ChordCardProps {
   type: ChordType;
   name: string;
   degree?: string;
+  /** La case à partir de laquelle on veut voir l'accord. */
+  hand: number;
 }
 
-function ChordCard({ instrument, root, type, name, degree }: ChordCardProps) {
-  const shapes = shapesFor(instrument, root, type);
+function ChordCard({
+  instrument,
+  root,
+  type,
+  name,
+  degree,
+  hand,
+}: ChordCardProps) {
+  const shapes = shapesFrom(shapesFor(instrument, root, type), hand);
   const [position, setPosition] = useState(0);
 
   const keyboard = instrument.kind === "keyboard";
@@ -161,6 +210,7 @@ function ChordCard({ instrument, root, type, name, degree }: ChordCardProps) {
   // Une fondamentale ou un type qui change peut faire disparaître la position
   // qu'on regardait : on retombe sur la première plutôt que sur du vide.
   const index = Math.min(position, Math.max(shapes.length - 1, 0));
+  const several = !gridless && shapes.length > 1;
 
   return (
     <article
@@ -173,27 +223,57 @@ function ChordCard({ instrument, root, type, name, degree }: ChordCardProps) {
         {degree && <span className="card__degree">{degree}</span>}
       </h3>
 
-      <ChordDiagram
-        instrument={instrument}
-        root={root}
-        type={type}
-        shape={gridless ? undefined : shapes[index]}
-        label={`${frenchName(root)} ${type.label.toLowerCase()}${gridless ? "" : `, position ${index + 1}`}`}
-      />
+      {/*
+        Les autres façons de faire le même accord.
 
-      {!gridless && shapes.length > 1 && (
-        <div className="card__positions">
-          {shapes.map((_, candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              className="card__position"
-              aria-label={`Position ${candidate + 1} de ${name}`}
-              aria-pressed={candidate === index}
-              onClick={() => setPosition(candidate)}
-            />
-          ))}
-        </div>
+        Elles étaient déjà là — sous la forme de quatre pastilles grises de six
+        pixels sur six, c'est-à-dire nulle part : personne ne vise ça du pouce,
+        et rien ne disait que c'étaient des positions. C'est donc le diagramme
+        entier qu'on touche pour passer à la suivante — la cible est ce qu'on
+        regardait déjà — et le compte est écrit dessous, en toutes lettres.
+      */}
+      {several ? (
+        <button
+          type="button"
+          className="card__diagram"
+          aria-label={`${name}, position ${index + 1} sur ${shapes.length} — voir la suivante`}
+          onClick={() => setPosition((index + 1) % shapes.length)}
+        >
+          <ChordDiagram
+            instrument={instrument}
+            root={root}
+            type={type}
+            shape={shapes[index]}
+            label={`${frenchName(root)} ${type.label.toLowerCase()}, position ${index + 1}`}
+          />
+        </button>
+      ) : (
+        <ChordDiagram
+          instrument={instrument}
+          root={root}
+          type={type}
+          shape={gridless ? undefined : shapes[index]}
+          label={`${frenchName(root)} ${type.label.toLowerCase()}${gridless ? "" : `, position ${index + 1}`}`}
+        />
+      )}
+
+      {/* Le bouton dit déjà tout à un lecteur d'écran : ce qui suit n'est là
+          que pour l'œil, et le répéter à voix haute serait du bruit. */}
+      {several && (
+        <p className="card__positions" aria-hidden="true">
+          <span className="card__positionlabel">
+            Position {index + 1}/{shapes.length}
+          </span>
+          <span className="card__dots">
+            {shapes.map((_, candidate) => (
+              <span
+                key={candidate}
+                className="card__position"
+                data-on={candidate === index || undefined}
+              />
+            ))}
+          </span>
+        </p>
       )}
     </article>
   );

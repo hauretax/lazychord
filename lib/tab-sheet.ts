@@ -57,16 +57,21 @@ function barsPerSystem(composition: Composition, labelWidth: number): number {
  * nombre de mesures par ligne décide de la tablature. Un premier passage donne
  * la mesure, le second la met en page. C'est moins cher que de faire deviner à
  * l'un ce que l'autre sait.
+ *
+ * `hand` est la case où la main se tient : elle décide de l'endroit du manche
+ * où la feuille écrit ses chiffres. Zéro reste au sillet, comme avant.
  */
 export function tabSheet(
   composition: Composition,
   instrument: Instrument,
+  hand = 0,
 ): Uint8Array {
-  const probe = tablature(composition, instrument, 1);
+  const probe = tablature(composition, instrument, 1, hand);
   const sheet = tablature(
     composition,
     instrument,
     barsPerSystem(composition, probe.labelWidth),
+    hand,
   );
 
   const left =

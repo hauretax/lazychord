@@ -21,6 +21,15 @@
  * lecture — celle qui bouge le moins depuis l'accord précédent. La feuille et
  * le haut-parleur disent donc la même chose, ce qui serait faux si l'un prenait
  * la première position et l'autre la plus proche.
+ *
+ * ## Où la main se tient
+ *
+ * Un même son se trouve à quatre ou cinq endroits d'un manche, et une feuille
+ * n'en imprime qu'un. Longtemps c'était toujours le plus bas, sans que rien ne
+ * le dise ni ne permette d'en changer — une chanson entière collée au sillet.
+ * `hand` ouvre ce choix : la case où la main se tient, et à partir de laquelle
+ * on cherche. Elle est écrite en tête de la feuille, parce qu'une tablature qui
+ * ne dit pas d'où elle part est une tablature qu'on ne peut pas discuter.
  */
 import {
   intoBars,
@@ -30,15 +39,29 @@ import {
   type Composition,
 } from "./composition.ts";
 import type { Instrument } from "./instruments.ts";
-import { MUTED, shapesFor } from "./shapes.ts";
+import {
+  MAX_FRET,
+  MUTED,
+  lowestFret,
+  positionInHand,
+  positionsOfPitch,
+  shapesFor,
+  type Shape,
+} from "./shapes.ts";
 import { chordTypeById, formatNote, pitch, type Note } from "./theory.ts";
 import { travel } from "./voicing.ts";
 
 /** Le nombre de caractères qu'occupe une subdivision. */
 const CELL = 3;
 
-/** Au-delà, ce n'est plus une position mais une acrobatie : on n'écrit rien. */
-const MAX_FRET = 15;
+/**
+ * Les positions de main qu'on peut demander, en cases.
+ *
+ * Ce sont les repères du manche, ceux qu'on a sous les yeux en jouant : le
+ * sillet d'abord — la feuille d'avant, celle qui ne demandait rien — puis les
+ * cases marquées d'un point.
+ */
+export const HAND_POSITIONS = [0, 3, 5, 7, 9, 12];
 
 export interface TabString {
   /** « 1 A » : le numéro de corde, puis sa note à vide. */
@@ -83,21 +106,47 @@ function put(row: string[], at: number, text: string): void {
 /**
  * Où jouer une hauteur, sur quelle corde.
  *
- * On prend la case la plus basse possible : c'est ce que fait une main, qui
- * reste près du sillet tant qu'elle le peut. À égalité, la corde la plus aiguë
- * l'emporte — une mélodie se joue en haut du manche, pas en bas.
+ * Un même son se trouve à plusieurs endroits du manche : `positionsOfPitch` les
+ * donne tous, `positionInHand` choisit. Sans consigne, c'est la case la plus
+ * basse — ce que fait une main qui reste près du sillet tant qu'elle le peut.
+ * `hand` la déplace : demander la cinquième position, c'est demander à ne pas
+ * redescendre au sillet à chaque note.
+ *
+ * La ligne rendue est celle de la **tablature**, miroir de l'ordre du
+ * diagramme : la première corde s'écrit en haut.
  */
 function placeNote(
-  order: number[],
-  opens: number[],
+  instrument: Instrument,
   midi: number,
+  hand: number,
 ): { line: number; fret: number } | null {
-  let best: { line: number; fret: number } | null = null;
+  const place = positionInHand(positionsOfPitch(instrument, midi), hand);
+  if (!place) return null;
 
-  for (let line = 0; line < order.length; line++) {
-    const fret = midi - opens[order[line]];
-    if (fret < 0 || fret > MAX_FRET) continue;
-    if (!best || fret < best.fret) best = { line, fret };
+  return {
+    line: instrument.strings.length - 1 - place.string,
+    fret: place.fret,
+  };
+}
+
+/**
+ * Le doigté qui tombe le plus près de la main.
+ *
+ * Il ne sert qu'au **premier** accord : les suivants sont choisis par la
+ * conduite des voix, qui les y ramène d'elle-même. Sans lui, une feuille
+ * demandée en cinquième position commencerait quand même au sillet — et comme
+ * chaque accord suit le précédent, elle y resterait jusqu'au bout.
+ */
+function nearHand(shapes: Shape[], hand: number): Shape {
+  let best = shapes[0];
+  let closest = Math.abs(lowestFret(best) - hand);
+
+  for (const shape of shapes.slice(1)) {
+    const distance = Math.abs(lowestFret(shape) - hand);
+    if (distance < closest) {
+      closest = distance;
+      best = shape;
+    }
   }
 
   return best;
@@ -113,6 +162,7 @@ function placeNote(
 function chordShapes(
   composition: Composition,
   instrument: Instrument,
+  hand: number,
 ): (number[] | null)[] {
   let previous: number[] | null = null;
 
@@ -134,7 +184,11 @@ function chordShapes(
         )
         .filter((value): value is number => value !== null);
 
-    let best = shapes[0].frets;
+    // Le premier accord n'a rien à suivre : c'est la position de main qui le
+    // choisit. Sans consigne, on garde le doigté le plus courant, en tête.
+    let best =
+      !previous && hand > 0 ? nearHand(shapes, hand).frets : shapes[0].frets;
+
     if (previous) {
       let shortest = travel(previous, sounding(best));
       for (const shape of shapes.slice(1)) {
@@ -157,11 +211,16 @@ function chordShapes(
  * `barsPerSystem` décide de la largeur : c'est l'appelant qui sait combien de
  * mesures tiennent sur sa page, parce que lui seul connaît le corps de la
  * police.
+ *
+ * `hand` décide de l'endroit du manche. Une hauteur se trouve à quatre ou cinq
+ * endroits, et la feuille n'en imprime qu'un : c'est un choix, il revient donc
+ * à celui qui joue. Zéro garde l'ancienne feuille, celle qui reste au sillet.
  */
 export function tablature(
   composition: Composition,
   instrument: Instrument,
   barsPerSystem: number,
+  hand = 0,
 ): Tablature {
   const warnings: string[] = [];
   const bar = Math.max(1, composition.bar);
@@ -183,7 +242,6 @@ export function tablature(
    * à la première ; la tablature est donc exactement son miroir.
    */
   const order = instrument.strings.map((_, index) => index).reverse();
-  const opens = instrument.strings.map(pitch);
 
   if (instrument.kind !== "fretted") {
     warnings.push(
@@ -191,7 +249,7 @@ export function tablature(
     );
   }
 
-  const shapes = chordShapes(composition, instrument);
+  const shapes = chordShapes(composition, instrument, hand);
   const width = bar * division * CELL + 1;
   const systems: TabSystem[] = [];
   let missing = 0;
@@ -270,7 +328,7 @@ export function tablature(
             note.shift,
             lane.octave,
           );
-          const placed = placeNote(order, opens, midi);
+          const placed = placeNote(instrument, midi, hand);
           if (!placed) {
             outOfReach++;
             continue;
@@ -321,6 +379,12 @@ export function tablature(
       `${composition.tempo} bpm`,
       `${bar}/4`,
       `${instrument.family}${instrument.family === instrument.variant ? "" : ` ${instrument.variant}`}`,
+      // Ce qui est imprimé est ce qui est joué : la feuille dit où la main se
+      // tient, sinon deux tablatures de la même chanson se contrediraient sans
+      // que rien n'explique pourquoi.
+      ...(hand > 0 && instrument.kind === "fretted"
+        ? [`main en ${hand}e case`]
+        : []),
     ].join(" · "),
     systems,
     labelWidth,

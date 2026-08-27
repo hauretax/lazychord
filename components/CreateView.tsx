@@ -45,6 +45,7 @@ import { download, readBytes, readText } from "@/lib/files.ts";
 import { instrumentById, type Instrument } from "@/lib/instruments.ts";
 import { lanesFromMidi, parseMidi, toMidi } from "@/lib/midi.ts";
 import { tabSheet } from "@/lib/tab-sheet.ts";
+import { HAND_POSITIONS } from "@/lib/tablature.ts";
 import {
   fileName,
   parseProjectFile,
@@ -125,6 +126,17 @@ export function CreateView({
   const [pending, setPending] = useState<string | null>(null);
   /** La note qu'on tient — celle dont on règle la longueur. */
   const [held, setHeld] = useState<{ lane: string; at: number } | null>(null);
+  /**
+   * La case où se tient la main sur le manche, pour la tablature.
+   *
+   * Un même son se trouve à quatre ou cinq endroits, et la feuille n'en imprime
+   * qu'un : jusqu'ici toujours le plus bas, sans que rien ne le dise ni ne
+   * permette d'en changer. Le réglage n'est pas dans la composition mais ici, à
+   * côté du bouton qui imprime : une position de main appartient à
+   * l'instrument, pas à la chanson — la même mélodie se joue au sillet à la
+   * guitare et en cinquième au ukulélé.
+   */
+  const [hand, setHand] = useState(0);
 
   const composition = items.find((item) => item.id === currentId) ?? items[0];
   const transport = useTransport(composition, instrument);
@@ -259,12 +271,12 @@ export function CreateView({
   const savePdf = () => {
     const written = download(
       fileName(composition.name || UNTITLED, "pdf"),
-      tabSheet(composition, instrument),
+      tabSheet(composition, instrument, hand),
       "application/pdf",
     );
     say(
       written
-        ? `Tablature ${instrument.family.toLowerCase()} enregistrée — accords, cordes, temps et paroles.`
+        ? `Tablature ${instrument.family.toLowerCase()} enregistrée${hand > 0 ? `, main en ${hand}e case` : ""} — accords, cordes, temps et paroles.`
         : "Le téléchargement a été refusé par le navigateur.",
     );
     track("creer", { geste: "tablature" });
@@ -779,6 +791,14 @@ export function CreateView({
                       key={lane.id}
                       composition={composition}
                       lane={lane}
+                      // La ligne peut avoir son propre instrument : c'est celui
+                      // dont on montre le manche, pas celui de l'app.
+                      instrument={
+                        lane.instrumentId
+                          ? instrumentById(lane.instrumentId)
+                          : instrument
+                      }
+                      hand={hand}
                       pencil={pencil}
                       playingCell={playingCell}
                       onLane={changeLane}
@@ -1012,8 +1032,9 @@ export function CreateView({
             Le fichier de projet garde tout — paroles, degrés, instruments — et
             se recharge à l’identique. La tablature est un PDF à poser sur un
             pupitre : les accords, les cases corde par corde, les temps et les
-            paroles. Le MIDI s’ouvre dans n’importe quel logiciel de musique,
-            mais n’emporte que les notes.
+            paroles. Une même note se joue à plusieurs endroits du manche — «
+            Position » dit à partir d’où la chercher. Le MIDI s’ouvre dans
+            n’importe quel logiciel de musique, mais n’emporte que les notes.
           </p>
 
           <div className="create__filerow">
@@ -1039,6 +1060,29 @@ export function CreateView({
             >
               Tablature à imprimer
             </button>
+
+            {/* Où la feuille pose la main. Ça n'a de sens que sur un manche :
+                un piano ni un saxophone n'ont de case à choisir. */}
+            {instrument.kind === "fretted" && (
+              <label className="create__lanefield">
+                <span className="sr-only">
+                  Position de la main sur le manche
+                </span>
+                <select
+                  className="create__select"
+                  value={hand}
+                  onChange={(event) => setHand(Number(event.target.value))}
+                >
+                  {HAND_POSITIONS.map((fret) => (
+                    <option key={fret} value={fret}>
+                      {fret === 0
+                        ? "Position : au sillet"
+                        : `Position : ${fret}e case`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button
               type="button"
               className="create__toggle"

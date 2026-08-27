@@ -65,8 +65,7 @@ button,
 /* Coupe le zoom au double-tap sur les commandes : deux clics rapides sur un
    secteur doivent changer deux fois de tonalité, pas zoomer sur la roue. */
 button,
-.sector,
-.card__position {
+.sector {
   touch-action: manipulation;
 }
 
@@ -1008,6 +1007,40 @@ body {
   font-size: 0.82rem;
 }
 
+/* Où l'on veut voir les accords. Le même accord se joue en bas et en haut du
+   manche, et l'app ne montrait que le bas — la commande est donc en tête de
+   vue, avec les accords, et non reléguée dans un réglage. */
+.instrument__from {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.instrument__fromlabel {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.instrument__select {
+  background: var(--sector);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.6rem;
+}
+
+.instrument__fromwhat {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -1173,7 +1206,45 @@ body {
   font-size: 0.75rem;
 }
 
+/* Le diagramme est la commande : on tape dessus, on passe à la position
+   suivante. C'est la plus grande cible de la carte, et c'est celle qu'on
+   regardait déjà — les pastilles de six pixels sur six ne se visaient pas du
+   pouce. */
+.card__diagram {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.card__diagram:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Ce qui reste des pastilles : un compte-tours, plus un bouton. Le chiffre dit
+   où l'on en est, les points combien il en reste. */
 .card__positions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.card__positionlabel {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.card__dots {
   display: flex;
   gap: 0.3rem;
 }
@@ -1181,19 +1252,12 @@ body {
 .card__position {
   width: 6px;
   height: 6px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
   background: var(--line);
-  cursor: pointer;
   transition: background 150ms ease;
 }
 
-.card__position:hover {
-  background: var(--muted);
-}
-
-.card__position[aria-pressed="true"] {
+.card__position[data-on] {
   background: var(--accent);
 }
 
@@ -1742,6 +1806,52 @@ body {
 .peek__position {
   color: var(--muted);
   font-size: 0.65rem;
+}
+
+/* Les autres endroits où la même note se joue.
+
+   Le petit diagramme s'arrête à la cinquième case : au-delà, la note existe et
+   l'app n'en disait rien. Le manche entier est donc là, replié — même geste que
+   les doigtés de rechange du saxophone, et pour la même raison : ce qu'on est
+   venu chercher doit rester lisible d'un coup d'œil. */
+.peek__more {
+  margin-top: 0.5rem;
+}
+
+.peek__summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.72rem;
+  list-style: none;
+}
+
+.peek__summary::-webkit-details-marker {
+  display: none;
+}
+
+.peek__summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.3rem;
+  transition: transform 150ms ease;
+}
+
+.peek__more[open] .peek__summary::before {
+  transform: rotate(90deg);
+}
+
+.peek__summary:hover {
+  color: var(--text);
+}
+
+.peek__more .neck {
+  margin-top: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peek__summary::before {
+    transition: none;
+  }
 }
 
 .peek__detail,

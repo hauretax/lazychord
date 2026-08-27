@@ -2,7 +2,7 @@ import type { Instrument } from "@/lib/instruments.ts";
 import { formatNote, pitch, pitchClass, type Note } from "@/lib/theory.ts";
 
 /** Une octave entière : de la corde à vide à la douzième case. */
-const FRETS = 12;
+export const FRETS = 12;
 
 const FRET_W = 30;
 const ROW_H = 22;

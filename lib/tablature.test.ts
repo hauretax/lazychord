@@ -232,3 +232,62 @@ test("une longue chanson tient sur plusieurs pages", () => {
   // d'objets Page écrits.
   assert.equal((text.match(/\/Type \/Page[^s]/g) ?? []).length, pages);
 });
+
+/**
+ * Où la main se tient.
+ *
+ * Une hauteur se trouve à quatre ou cinq endroits du manche et la feuille n'en
+ * imprime qu'un. C'était toujours le plus bas, sans que rien ne le dise ni ne
+ * permette d'en changer : une chanson entière collée au sillet, y compris quand
+ * elle se joue ailleurs.
+ */
+test("la position de main déplace ce que la feuille imprime", () => {
+  // Le do central se trouve en 1re case de la corde de si, en 5e du sol, en
+  // 10e du ré, en 15e du la. La mélodie l'attaque au premier temps.
+  // Les cases s'écrivent sur trois caractères, complétés de tirets : on lit la
+  // colonne du premier temps et on retire le remplissage.
+  const at = (hand: number) =>
+    tablature(song(), GUITAR, 4, hand).systems[0].strings.map((line) =>
+      line.frets.slice(1, 3).replace(/-/g, ""),
+    );
+
+  assert.deepEqual(at(0)[1], "1", "au sillet, le do se prend en 1re case");
+  assert.deepEqual(
+    at(5)[2],
+    "5",
+    "en 5e position, il passe sur la corde de sol",
+  );
+  assert.deepEqual(at(7)[3], "10", "en 7e position, sur la corde de ré");
+});
+
+test("la position de main déplace aussi le doigté des accords", () => {
+  // Trois Do majeur à la guitare : x32010, x35553, xx5558. La main choisit.
+  const first = (hand: number) =>
+    tablature(song(), GUITAR, 4, hand).systems[0].strings.map(
+      (line) => line.frets[1],
+    );
+
+  assert.deepEqual(first(0), ["0", "1", "0", "2", "3", "x"]);
+  // En 5e position, c'est le doigté du haut du manche qui vient — et la
+  // conduite des voix y garde les suivants.
+  assert.deepEqual(first(5).slice(0, 2), ["8", "5"]);
+});
+
+test("la feuille dit d'où elle part", () => {
+  assert.ok(!tablature(song(), GUITAR, 4).detail.includes("main en"));
+  assert.ok(tablature(song(), GUITAR, 4, 5).detail.includes("main en 5e case"));
+  // Un instrument sans manche n'a pas de position de main à annoncer.
+  assert.ok(
+    !tablature(song(), instrumentById("piano"), 4, 5).detail.includes(
+      "main en",
+    ),
+  );
+});
+
+test("sans consigne, la feuille est exactement celle d'avant", () => {
+  for (const instrument of [UKE, GUITAR]) {
+    const plain = tablature(song(), instrument, 4);
+    const zero = tablature(song(), instrument, 4, 0);
+    assert.deepEqual(zero, plain);
+  }
+});

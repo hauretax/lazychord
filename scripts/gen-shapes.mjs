@@ -88,7 +88,18 @@ const TYPES = {
   "9#11": "9#11",
 };
 
-const MAX_POSITIONS = 3;
+/*
+ * On garde **tous** les doigtés vérifiés, et non les trois premiers.
+ *
+ * Trois, c'était le nombre d'à peu près : assez pour dire « il y en a
+ * plusieurs », pas assez pour jouer un accord ailleurs qu'en bas du manche.
+ * chords-db en donne jusqu'à sept, dont ceux du haut — et c'est précisément
+ * ceux-là qu'on va chercher quand on veut le même accord en plus aigu. Les
+ * couper revenait à décider à la place du joueur qu'il resterait au sillet.
+ *
+ * Le tri qui suit reste le même : ce qui joue une note étrangère est écarté,
+ * quel que soit son rang. On élargit ce qu'on propose, pas ce qu'on croit.
+ */
 
 /**
  * Les deux jeux de données ne nomment pas leurs tonalités pareil : le ukulélé
@@ -155,10 +166,9 @@ for (const instrument of ["ukulele", "guitar"]) {
             (fret, string) =>
               fret < 0 || attendues.has((open[string] + fret) % 12),
           ),
-        )
-        .slice(0, MAX_POSITIONS);
+        );
 
-      rejetes += Math.min(entry.positions.length, MAX_POSITIONS) - positions.length;
+      rejetes += entry.positions.length - positions.length;
       if (positions.length > 0) byType[ours] = positions;
     }
 

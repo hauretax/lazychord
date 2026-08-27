@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { instrumentById, INSTRUMENTS } from "./instruments.ts";
-import { FRET_COUNT, MUTED, noteOnFretboard, shapesFor } from "./shapes.ts";
+import {
+  FRET_COUNT,
+  MAX_FRET,
+  MUTED,
+  lowestFret,
+  noteOnFretboard,
+  positionInHand,
+  positionsOfNote,
+  positionsOfPitch,
+  shapesFor,
+  shapesFrom,
+} from "./shapes.ts";
 import {
   CHORD_TYPES,
   chordNotes,
@@ -288,4 +299,158 @@ test("les accords d'une tonalité ont tous un doigté, triades comme septièmes"
       }
     }
   }
+});
+
+/**
+ * Ce que le petit diagramme ne pouvait pas dire.
+ *
+ * Une note ne se joue pas à un endroit du manche mais à quatre ou cinq, et la
+ * fenêtre de cinq cases n'en montre qu'une partie. Tant que c'était la seule
+ * réponse de l'app, elle laissait croire qu'il n'y en avait qu'une.
+ */
+test("toutes les cases où une note se trouve", () => {
+  // Ukulélé sol do mi la. Le do est à vide sur la corde de do, en 3e case du
+  // la, en 5e du sol, en 8e du mi — puis tout recommence une octave plus haut.
+  assert.deepEqual(positionsOfNote(UKULELE, "C"), [
+    { string: 1, fret: 0 },
+    { string: 3, fret: 3 },
+    { string: 0, fret: 5 },
+    { string: 2, fret: 8 },
+    { string: 1, fret: 12 },
+    { string: 3, fret: 15 },
+  ]);
+
+  // Une hauteur précise, elle, ne tombe qu'une fois par corde : les octaves
+  // disparaissent, et le do à vide de la corde de do n'est pas ce do-là.
+  assert.deepEqual(positionsOfPitch(UKULELE, pitch("C5")), [
+    { string: 3, fret: 3 },
+    { string: 0, fret: 5 },
+    { string: 2, fret: 8 },
+    { string: 1, fret: 12 },
+  ]);
+});
+
+test("les positions sortent dans l'ordre où la main les rencontre", () => {
+  for (const instrument of FRETTED) {
+    for (const note of ["C", "F#", "Bb", "E", "Ab"]) {
+      const places = positionsOfNote(instrument, note);
+      assert.ok(places.length > 0, `${instrument.id} : ${note} introuvable`);
+
+      for (let index = 1; index < places.length; index++) {
+        assert.ok(
+          places[index - 1].fret <= places[index].fret,
+          `${instrument.id} : les cases ne montent pas`,
+        );
+      }
+
+      for (const place of places) {
+        assert.ok(place.fret >= 0 && place.fret <= MAX_FRET);
+        const open = pitch(instrument.strings[place.string]);
+        assert.equal(
+          (open + place.fret) % 12,
+          pitchClass(note),
+          `${instrument.id} : la case ${place.fret} ne donne pas ${note}`,
+        );
+      }
+    }
+  }
+});
+
+/**
+ * Le diagramme et le manche entier ne peuvent pas se contredire.
+ *
+ * Le premier est une fenêtre sur le second : ce qu'il montre doit être
+ * exactement ce que l'autre trouve dans les cinq premières cases, sans quoi
+ * l'aperçu et son dépliant diraient deux choses différentes de la même note.
+ */
+test("le petit diagramme est la fenêtre du manche entier", () => {
+  for (const instrument of FRETTED) {
+    for (const note of ["C", "F#", "Bb", "E", "Ab"]) {
+      const window = positionsOfNote(instrument, note, FRET_COUNT);
+      const { frets } = noteOnFretboard(instrument, note);
+
+      for (const place of window) {
+        assert.equal(frets[place.string], place.fret);
+      }
+      frets.forEach((fret, string) => {
+        if (fret === MUTED) {
+          assert.ok(
+            !window.some((place) => place.string === string),
+            `${instrument.id} : ${note} muet sur une corde où il tombe`,
+          );
+        }
+      });
+    }
+  }
+});
+
+test("la main choisit la case la plus basse à partir d'où elle se tient", () => {
+  const places = positionsOfPitch(GUITAR, pitch("C4"));
+  assert.deepEqual(
+    places.map((place) => place.fret),
+    [1, 5, 10, 15],
+  );
+
+  // Sans consigne : la plus basse, comme une main qui reste au sillet.
+  assert.equal(positionInHand(places, 0)?.fret, 1);
+  assert.equal(positionInHand(places, 5)?.fret, 5);
+  assert.equal(positionInHand(places, 7)?.fret, 10);
+
+  // Une position où la note n'existe pas ne la rend pas muette : on la reprend
+  // là où elle est. Une tablature trouée serait pire qu'une note plus basse.
+  assert.equal(positionInHand(places, 20)?.fret, 1);
+  assert.equal(positionInHand([], 5), undefined);
+});
+
+test("une corde à vide reste prise, où que soit la main", () => {
+  // Le do du ukulélé est à vide sur la corde de do : monter la main en 7e case
+  // ne doit pas envoyer chercher en 12e ce qui ne coûte aucun doigt.
+  const places = positionsOfPitch(UKULELE, pitch("C4"));
+  assert.deepEqual(places, [{ string: 1, fret: 0 }]);
+  assert.equal(positionInHand(places, 7)?.fret, 0);
+});
+
+/**
+ * « Montre-le-moi plus haut ».
+ *
+ * Le même accord en haut du manche n'est pas le même accord à l'oreille : plus
+ * serré, plus clair, il se pose sur une voix sans lui marcher dessus. L'app
+ * montrait toujours le bas — pas par choix, par défaut.
+ */
+test("les doigtés se rangent à partir de la case demandée", () => {
+  const shapes = shapesFor(GUITAR, "C", type("major"));
+  // La base en donne quatre, du sillet à la 8e case.
+  assert.deepEqual(shapes.map(lowestFret), [1, 3, 5, 8]);
+
+  // Sans consigne, rien ne bouge : l'ordre de la base est celui de l'usage.
+  assert.deepEqual(shapesFrom(shapes, 0), shapes);
+
+  // À partir de la 5e : les deux du haut d'abord, les deux du bas ensuite —
+  // et ces derniers en redescendant, le plus haut en tête.
+  assert.deepEqual(shapesFrom(shapes, 5).map(lowestFret), [5, 8, 3, 1]);
+  assert.deepEqual(shapesFrom(shapes, 8).map(lowestFret), [8, 5, 3, 1]);
+});
+
+test("une case qu'aucun doigté n'atteint rend le plus haut, pas le sillet", () => {
+  const shapes = shapesFor(UKULELE, "C", type("major"));
+  const highest = Math.max(...shapes.map(lowestFret));
+
+  // Demander la douzième case sur un accord qui s'arrête plus bas doit donner
+  // ce qu'il y a de plus haut : redescendre au sillet répondrait le contraire
+  // de la question posée.
+  assert.equal(lowestFret(shapesFrom(shapes, 12)[0]), highest);
+  // Et rien ne disparaît : une carte vide serait pire qu'une carte trop basse.
+  assert.equal(shapesFrom(shapes, 12).length, shapes.length);
+});
+
+test("un accord garde tous ses doigtés, et non les trois premiers", () => {
+  // Le plafond de trois était le nombre d'à peu près : assez pour dire « il y
+  // en a plusieurs », pas assez pour jouer ailleurs qu'en bas du manche.
+  let most = 0;
+  for (const instrument of FRETTED) {
+    for (const root of ALL_ROOTS) {
+      most = Math.max(most, shapesFor(instrument, root, type("major")).length);
+    }
+  }
+  assert.ok(most > 3, `le plafond de trois doigtés tient encore (${most})`);
 });
